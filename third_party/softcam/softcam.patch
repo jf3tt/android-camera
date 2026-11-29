@@ -1,0 +1,93 @@
+diff --git a/src/softcam/softcam.cpp b/src/softcam/softcam.cpp
+index 8cea836..ef04a48 100644
+--- a/src/softcam/softcam.cpp
++++ b/src/softcam/softcam.cpp
+@@ -9,14 +9,14 @@
+ 
+ // {AEF3B972-5FA5-4647-9571-358EB472BC9E}
+ DEFINE_GUID(CLSID_DShowSoftcam,
+-0xaef3b972, 0x5fa5, 0x4647, 0x95, 0x71, 0x35, 0x8e, 0xb4, 0x72, 0xbc, 0x9e);
++0x0baf4dc7, 0x17d2, 0x4cf1, 0x95, 0x71, 0x35, 0x8e, 0xb4, 0x72, 0xbc, 0x9e);
+ 
+ 
+ namespace {
+ 
+ // Setup data
+ 
+-const wchar_t FILTER_NAME[] = L"DirectShow Softcam";
++const wchar_t FILTER_NAME[] = L"Android USB Camera";
+ const GUID &FILTER_CLASSID = CLSID_DShowSoftcam;
+ 
+ const AMOVIESETUP_MEDIATYPE s_pin_types[] =
+@@ -181,3 +181,4 @@ extern "C" bool     scIsConnected(scCamera camera)
+ {
+     return softcam::sender::IsConnected(camera);
+ }
++
+diff --git a/src/softcam/softcam.vcxproj b/src/softcam/softcam.vcxproj
+index e40d9ab..07fd4ec 100644
+--- a/src/softcam/softcam.vcxproj
++++ b/src/softcam/softcam.vcxproj
+@@ -93,7 +93,7 @@
+     </ClCompile>
+     <Link>
+       <SubSystem>Console</SubSystem>
+-      <GenerateDebugInformation>true</GenerateDebugInformation>
++      <GenerateDebugInformation>false</GenerateDebugInformation>
+       <ModuleDefinitionFile>softcam.def</ModuleDefinitionFile>
+       <AdditionalDependencies>winmm.lib;msvcrtd.lib;kernel32.lib;user32.lib;gdi32.lib;winspool.lib;comdlg32.lib;advapi32.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;odbc32.lib;odbccp32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+     </Link>
+@@ -130,7 +130,7 @@
+     </ClCompile>
+     <Link>
+       <SubSystem>Console</SubSystem>
+-      <GenerateDebugInformation>true</GenerateDebugInformation>
++      <GenerateDebugInformation>false</GenerateDebugInformation>
+       <ModuleDefinitionFile>softcam.def</ModuleDefinitionFile>
+       <AdditionalDependencies>winmm.lib;msvcrtd.lib;kernel32.lib;user32.lib;gdi32.lib;winspool.lib;comdlg32.lib;advapi32.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;odbc32.lib;odbccp32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+     </Link>
+@@ -168,7 +168,7 @@
+       <SubSystem>Console</SubSystem>
+       <EnableCOMDATFolding>true</EnableCOMDATFolding>
+       <OptimizeReferences>true</OptimizeReferences>
+-      <GenerateDebugInformation>true</GenerateDebugInformation>
++      <GenerateDebugInformation>false</GenerateDebugInformation>
+       <ModuleDefinitionFile>softcam.def</ModuleDefinitionFile>
+       <AdditionalDependencies>winmm.lib;msvcrt.lib;kernel32.lib;user32.lib;gdi32.lib;winspool.lib;comdlg32.lib;advapi32.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;odbc32.lib;odbccp32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+     </Link>
+@@ -206,7 +206,7 @@
+       <SubSystem>Console</SubSystem>
+       <EnableCOMDATFolding>true</EnableCOMDATFolding>
+       <OptimizeReferences>true</OptimizeReferences>
+-      <GenerateDebugInformation>true</GenerateDebugInformation>
++      <GenerateDebugInformation>false</GenerateDebugInformation>
+       <ModuleDefinitionFile>softcam.def</ModuleDefinitionFile>
+       <AdditionalDependencies>winmm.lib;msvcrt.lib;kernel32.lib;user32.lib;gdi32.lib;winspool.lib;comdlg32.lib;advapi32.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;odbc32.lib;odbccp32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+     </Link>
+@@ -250,4 +250,4 @@
+   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+   <ImportGroup Label="ExtensionTargets">
+   </ImportGroup>
+-</Project>
+\ No newline at end of file
++</Project>
+diff --git a/src/softcamcore/FrameBuffer.cpp b/src/softcamcore/FrameBuffer.cpp
+index ac6cd04..7dc5811 100644
+--- a/src/softcamcore/FrameBuffer.cpp
++++ b/src/softcamcore/FrameBuffer.cpp
+@@ -7,8 +7,8 @@
+ namespace softcam {
+ 
+ 
+-const char NamedMutexName[] = "DirectShow Softcam/NamedMutex";
+-const char SharedMemoryName[] = "DirectShow Softcam/SharedMemory";
++const char NamedMutexName[] = "Android USB Camera/NamedMutex";
++const char SharedMemoryName[] = "Android USB Camera/SharedMemory";
+ const uint8_t ProtocolVersion = 2;
+ 
+ 
+@@ -324,3 +324,4 @@ uint32_t FrameBuffer::calcMemorySize(
+ 
+ 
+ } //namespace softcam
++

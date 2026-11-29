@@ -1,0 +1,15 @@
+# Normalise text to LF in the repository; Go and the embedded HTML do not care
+# about the checkout's line endings, but diffs stay clean across Windows and WSL.
+* text=auto eol=lf
+
+*.ps1 text eol=crlf
+
+*.dll    binary
+*.syso   binary
+*.zip    binary
+*.ico    binary
+*.exe    binary
+
+# Kept byte-for-byte: the patch must keep the CRLF line endings of the
+# softcam sources it applies to.
+third_party/softcam/softcam.patch -text
