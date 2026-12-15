@@ -55,6 +55,16 @@
                 <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE9D9;" /></controls:SettingsCard.HeaderIcon>
                 <Slider Width="240" Minimum="2" Maximum="16" StepFrequency="1" SmallChange="1" Value="{x:Bind ViewModel.Rate, Mode=TwoWay}" AutomationProperties.Name="Bitrate" />
             </controls:SettingsCard>
+            <controls:SettingsCard Header="White balance" Description="Automatic follows the light all the time, which in mixed light shifts the picture between blue and yellow. Lock adapts for two seconds after the stream starts, then keeps the colours."
+                                   Visibility="{x:Bind local:Converters.Vis(ViewModel.IsAndroid), Mode=OneWay}">
+                <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE706;" /></controls:SettingsCard.HeaderIcon>
+                <ComboBox MinWidth="200" ItemsSource="{x:Bind WhiteBalanceLabels}" SelectedIndex="{x:Bind ViewModel.WhiteBalanceIndex, Mode=TwoWay}" AutomationProperties.Name="White balance" />
+            </controls:SettingsCard>
+            <controls:SettingsCard Header="Focus" Description="Lock focuses once after the stream starts and keeps that distance, so the lens stops hunting. Restart the stream to refocus."
+                                   Visibility="{x:Bind local:Converters.Vis(ViewModel.IsAndroid), Mode=OneWay}">
+                <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE890;" /></controls:SettingsCard.HeaderIcon>
+                <ComboBox MinWidth="200" ItemsSource="{x:Bind FocusLabels}" SelectedIndex="{x:Bind ViewModel.FocusIndex, Mode=TwoWay}" AutomationProperties.Name="Focus" />
+            </controls:SettingsCard>
             <controls:SettingsCard Header="Decoder" Description="Media Foundation uses the graphics card where it can; ffmpeg is needed only if it fails. iPhone streams always use ffmpeg."
                                    Visibility="{x:Bind local:Converters.Vis(ViewModel.IsAndroid), Mode=OneWay}">
                 <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE950;" /></controls:SettingsCard.HeaderIcon>

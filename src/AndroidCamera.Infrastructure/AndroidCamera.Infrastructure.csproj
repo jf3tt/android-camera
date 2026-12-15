@@ -14,13 +14,16 @@
   <ItemGroup>
     <InternalsVisibleTo Include="AndroidCamera.Infrastructure.Tests" />
   </ItemGroup>
-  <!-- Bundled binaries: the DirectShow filter (committed) and the official scrcpy build (downloaded by scripts/fetch-scrcpy.ps1). -->
+  <!-- Bundled binaries: the DirectShow filter and our scrcpy server build (committed), and the official scrcpy build
+       (downloaded by scripts/fetch-scrcpy.ps1; its own scrcpy-server is replaced by ours). -->
   <PropertyGroup>
     <ScrcpyZip>$(MSBuildThisFileDirectory)..\..\scrcpy.zip</ScrcpyZip>
     <SoftcamDll>$(MSBuildThisFileDirectory)..\..\third_party\softcam\AndroidUSB.dll</SoftcamDll>
+    <ScrcpyServer>$(MSBuildThisFileDirectory)..\..\third_party\scrcpy\scrcpy-server</ScrcpyServer>
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="$(SoftcamDll)" LogicalName="AndroidUSB.dll" />
+    <EmbeddedResource Include="$(ScrcpyServer)" LogicalName="scrcpy-server" />
     <EmbeddedResource Include="$(ScrcpyZip)" LogicalName="scrcpy.zip" Condition="Exists('$(ScrcpyZip)')" />
   </ItemGroup>
   <Target Name="WarnMissingScrcpy" BeforeTargets="CoreCompile" Condition="!Exists('$(ScrcpyZip)')">
