@@ -17,20 +17,30 @@ env:
   DOTNET_NOLOGO: "1"
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
 
+# The self-hosted runner has Windows PowerShell 5.1, not pwsh.
+defaults:
+  run:
+    shell: powershell
+
 jobs:
   build:
     name: Build, test and publish
-    runs-on: windows-latest
+    runs-on: [self-hosted, windows-acam]
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
+      # Installed under the runner's tool cache: the runner is not elevated and keeps its folders between jobs.
       - uses: actions/setup-dotnet@v4
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.tool_cache }}\dotnet
         with:
           global-json-file: global.json
 
       # The build embeds the official scrcpy bundle (checksum-verified).
       - name: Fetch scrcpy
-        shell: pwsh
+        shell: powershell
         run: ./scripts/fetch-scrcpy.ps1
 
       - name: Restore
@@ -47,7 +57,7 @@ jobs:
         run: dotnet publish src/AndroidCamera.App -c Release -r win-x64 -o artifacts/publish
 
       - name: Package
-        shell: pwsh
+        shell: powershell
         run: |
           Copy-Item README.md artifacts/publish/
           $hash = (Get-FileHash artifacts/publish/AndroidCamera.exe -Algorithm SHA256).Hash
@@ -55,8 +65,8 @@ jobs:
 
       - name: Name the artifact
         id: name
-        shell: bash
-        run: echo "artifact=AndroidCamera-win-x64-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+        shell: powershell
+        run: Add-Content -Path $env:GITHUB_OUTPUT -Value "artifact=AndroidCamera-win-x64-$($env:GITHUB_SHA.Substring(0, 7))"
 
       - uses: actions/upload-artifact@v4
         with:
