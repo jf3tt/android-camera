@@ -1,0 +1,28 @@
+<UserControl
+    x:Class="AndroidCamera.App.Views.UpdateSettingsSection"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:AndroidCamera.App.Views"
+    xmlns:controls="using:CommunityToolkit.WinUI.Controls">
+    <StackPanel Spacing="4">
+        <TextBlock Text="Updates" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,20,0,4" AutomationProperties.HeadingLevel="Level2" />
+        <controls:SettingsCard Header="Version" Description="{x:Bind ViewModel.StatusText, Mode=OneWay}">
+            <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE946;" /></controls:SettingsCard.HeaderIcon>
+            <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                <TextBlock Text="{x:Bind ViewModel.CurrentVersion, Mode=OneWay}" VerticalAlignment="Center" IsTextSelectionEnabled="True" />
+                <HyperlinkButton Content="Release notes" NavigateUri="{x:Bind ViewModel.ReleaseNotesUrl, Mode=OneWay}" />
+                <Button Content="Check now" Command="{x:Bind ViewModel.CheckNowCommand}" IsEnabled="{x:Bind local:Converters.Not(ViewModel.IsChecking), Mode=OneWay}" />
+            </StackPanel>
+        </controls:SettingsCard>
+        <controls:SettingsCard Header="Check for updates automatically" Description="At startup and once a day, from the project's GitHub releases">
+            <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE895;" /></controls:SettingsCard.HeaderIcon>
+            <ToggleSwitch IsOn="{x:Bind ViewModel.AutoCheck, Mode=TwoWay}" OnContent="" OffContent="" MinWidth="0" AutomationProperties.Name="Check for updates automatically" />
+        </controls:SettingsCard>
+        <controls:SettingsCard Header="Install updates automatically when idle"
+                               Description="Installs a new version while no app uses the camera. Each update still shows the Windows administrator prompt.">
+            <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE896;" /></controls:SettingsCard.HeaderIcon>
+            <ToggleSwitch IsOn="{x:Bind ViewModel.AutoInstall, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.AutoCheck, Mode=OneWay}" OnContent="" OffContent="" MinWidth="0"
+                          AutomationProperties.Name="Install updates automatically when idle" />
+        </controls:SettingsCard>
+    </StackPanel>
+</UserControl>

@@ -5,6 +5,10 @@
 ;   /DOutputDir=<folder>      where AndroidCamera-<version>-win-x64-setup.exe goes
 ;   /DSign + /Ssigntool=...   optional: sign Setup.exe and the uninstaller with signtool
 ;
+; In-app updates run this Setup with: /SILENT or /VERYSILENT, /SUPPRESSMSGBOXES /NORESTART /NOCANCEL, and /UPDATERESTART
+; (or /UPDATERESTART=tray), which starts the updated app again as the original user. Restart Manager stays off
+; (/CLOSEAPPLICATIONS does nothing here): PrepareToInstall asks the app to quit through a named event, then stops what is left.
+;
 ; The camera source is registered by the app's own scripts\install-virtual-camera.ps1 (installed next to
 ; AndroidCamera.exe): it copies AndroidCameraSource.dll to {app}\MediaSource under a per-build name and
 ; registers CLSID {CE5284AF-13F1-45AC-B1BD-57883B5CED8A} in HKLM; "-Uninstall" removes both.
@@ -106,6 +110,8 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app
 ; The same entry the app's "Start with Windows" setting writes (AutostartRegistration): HKCU of the user who ran Setup.
 Filename: "{sys}\reg.exe"; Parameters: "add ""HKCU\Software\Microsoft\Windows\CurrentVersion\Run"" /v ""{#AppName}"" /t REG_SZ /d ""\""{app}\{#AppExe}\"" --tray"" /f"; Flags: runhidden runasoriginaluser; Tasks: autostart
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+; In-app update (silent): start the new version again, as the non-elevated user who started Setup.
+Filename: "{app}\{#AppExe}"; Parameters: "{code:UpdateRestartParams}"; Flags: nowait runasoriginaluser; Check: UpdateRestartRequested
 
 [Code]
 const
@@ -113,8 +119,19 @@ const
   SoftcamClsid = '{0BAF4DC7-17D2-4CF1-9571-358EB472BC9E}';
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
 
+  { Set by the running app's UpdateQuitSignal (Local\ = this Windows session); EVENT_MODIFY_STATE. }
+  QuitEventName = 'Local\AndroidUsbCameraQuitForSetup';
+  EVENT_MODIFY_STATE = $0002;
+
 var
   PurgeUserData: Boolean;
+
+function OpenEvent(DesiredAccess: DWORD; InheritHandle: BOOL; Name: String): THandle;
+  external 'OpenEventW@kernel32.dll stdcall';
+function SetEvent(Event: THandle): BOOL;
+  external 'SetEvent@kernel32.dll stdcall';
+function CloseHandle(Handle: THandle): BOOL;
+  external 'CloseHandle@kernel32.dll stdcall';
 
 function PowerShellExe: String;
 begin
@@ -149,9 +166,24 @@ begin
                 ExpandConstant('{localappdata}\AndroidCamera\') + ''', ''OrdinalIgnoreCase'') } | Stop-Process -Force; exit 0"');
 end;
 
+{ Asks a running app to stop its stream and exit (UpdateQuitSignal), and waits up to 15 seconds for it. }
+procedure AskAppToQuit;
+var
+  Event: THandle;
+begin
+  Event := OpenEvent(EVENT_MODIFY_STATE, False, QuitEventName);
+  if Event = 0 then Exit;
+  Log('Asking the running app to quit');
+  SetEvent(Event);
+  CloseHandle(Event);
+  RunPowerShell('-Command "Get-Process AndroidCamera -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith(''' +
+                ExpandConstant('{app}') + ''', ''OrdinalIgnoreCase'') } | ForEach-Object { $_.WaitForExit(15000) | Out-Null }; exit 0"');
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
+  AskAppToQuit;
   StopApp(True);
 end;
 
@@ -181,6 +213,45 @@ begin
       Result := True;
       Exit;
     end;
+end;
+
+{ /UPDATERESTART or /UPDATERESTART=tray, only in silent mode (the in-app updater). }
+function UpdateRestartValue(var Value: String): Boolean;
+var
+  I: Integer;
+  P: String;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+  begin
+    P := ParamStr(I);
+    if CompareText(P, '/UPDATERESTART') = 0 then
+    begin
+      Value := '';
+      Result := True;
+    end
+    else if CompareText(Copy(P, 1, 15), '/UPDATERESTART=') = 0 then
+    begin
+      Value := Lowercase(Copy(P, 16, MaxInt));
+      Result := True;
+    end;
+  end;
+end;
+
+function UpdateRestartRequested: Boolean;
+var
+  Value: String;
+begin
+  Result := WizardSilent and UpdateRestartValue(Value);
+end;
+
+function UpdateRestartParams(Param: String): String;
+var
+  Value: String;
+begin
+  Result := '';
+  if UpdateRestartValue(Value) and (Value = 'tray') then
+    Result := '--tray';
 end;
 
 { The uninstaller has no wizard pages, so a small dialog asks about the settings (unchecked by default).

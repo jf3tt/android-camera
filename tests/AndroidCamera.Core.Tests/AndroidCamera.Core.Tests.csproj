@@ -13,6 +13,9 @@
     <ProjectReference Include="..\..\src\AndroidCamera.Core\AndroidCamera.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="Fixtures\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

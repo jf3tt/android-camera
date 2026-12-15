@@ -39,6 +39,7 @@ public partial class App : Microsoft.UI.Xaml.Application
         _services = BuildServices(_startup, DispatcherQueue.GetForCurrentThread());
         _shell = _services.GetRequiredService<ShellService>();
         _shell.Start(_startup.StartHidden);
+        UpdateServices.Start(_services, _shell, DispatcherQueue.GetForCurrentThread());
     }
 
     private static ServiceProvider BuildServices(StartupContext s, DispatcherQueue queue)
@@ -100,6 +101,7 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddSingleton<SettingsViewModel>();
         services.AddSingleton<PictureViewModel>();
         services.AddSingleton<ShellService>();
+        services.AddUpdates(s);
         return services.BuildServiceProvider();
     }
 }
