@@ -146,7 +146,8 @@ from `docs/release-notes/<tag>.md`. Both workflows install Inno Setup on the run
 - `ffmpeg.exe`, only for an iPhone and as the fallback decoder (Settings → Decoder). The Android
   path works without it. It is looked up in `%ANDROIDCAMERA_FFMPEG%`, next to `AndroidCamera.exe`,
   inside the bundle, then on `PATH`.
-- Android: USB debugging enabled. The bundled adb is used unless `%ADB%` points to another one.
+- Android: Android 12 or later (scrcpy cannot stream the camera of an older phone; the controls panel says so
+  when such a phone is connected) and USB debugging enabled. The bundled adb is used unless `%ADB%` points to another one.
 - iPhone over USB: the Apple Mobile Device Service (iTunes or Apple Devices).
 
 ### Windows 11 camera setup
