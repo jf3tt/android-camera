@@ -68,7 +68,8 @@ public sealed partial class StreamViewModel : PreferencesEditor
         {
             if (value < 0 || value >= SourceKeys.Length) return; // a ComboBox reports -1 while its items change
             Change(nameof(SourceIndex), p => p with { Source = SourceKeys[value] },
-                nameof(IsIPhone), nameof(IsAndroid), nameof(EndpointHelp), nameof(EndpointError), nameof(SourceSummary), nameof(QualitySummary));
+                nameof(IsIPhone), nameof(IsAndroid), nameof(EndpointHelp), nameof(EndpointError), nameof(SourceSummary), nameof(QualitySummary),
+                nameof(PhoneUnsupportedText), nameof(IsPhoneUnsupported));
         }
     }
 
@@ -163,6 +164,27 @@ public sealed partial class StreamViewModel : PreferencesEditor
         _ => "Android · " + (Model.CameraID != "" ? "camera " + Model.CameraID : Model.Lens == "front" ? "front camera" : "back camera"),
     };
 
+    /// <summary>The camera of a phone with Android before 12 cannot be streamed (scrcpy has no camera source there).</summary>
+    public const int MinAndroid = 12;
+
+    private string _phoneAndroid = "";
+
+    /// <summary>Why the connected Android phone cannot stream its camera; empty when it can (or no phone answers).</summary>
+    public string PhoneUnsupportedText =>
+        IsAndroid && AndroidMajor(_phoneAndroid) is { } v && v < MinAndroid
+            ? $"This phone runs Android {_phoneAndroid}. Streaming its camera needs Android {MinAndroid} or later "
+              + "(scrcpy: \"Camera mirroring is not supported before Android 12\")."
+            : "";
+
+    public bool IsPhoneUnsupported => PhoneUnsupportedText.Length > 0;
+
+    /// <summary>The major version of an Android release string such as "11" or "8.1.0"; null if it is not one.</summary>
+    public static int? AndroidMajor(string release)
+    {
+        var head = release.Split('.')[0].Trim();
+        return int.TryParse(head, NumberStyles.None, CultureInfo.InvariantCulture, out var v) ? v : null;
+    }
+
     // ---- Video quality ----
 
     public int SizeIndex
@@ -240,6 +262,13 @@ public sealed partial class StreamViewModel : PreferencesEditor
                 _restartSince = null;
                 OnPropertyChanged(nameof(IsRestarting));
             }
+        }
+        var android = s.Phone?.Android ?? "";
+        if (android != _phoneAndroid)
+        {
+            _phoneAndroid = android;
+            OnPropertyChanged(nameof(PhoneUnsupportedText));
+            OnPropertyChanged(nameof(IsPhoneUnsupported));
         }
         if (s.Cameras is not null && !ReferenceEquals(s.Cameras, _cameraList))
         {

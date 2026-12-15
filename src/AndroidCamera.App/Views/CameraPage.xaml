@@ -66,6 +66,8 @@
                                  Title="Not applied" Message="{x:Bind Stream.Error, Mode=OneWay}" />
                         <InfoBar Severity="Error" IsOpen="{x:Bind Picture.HasError, Mode=OneWay}" IsClosable="False"
                                  Title="Not saved" Message="{x:Bind Picture.Error, Mode=OneWay}" />
+                        <InfoBar Severity="Warning" IsOpen="{x:Bind Stream.IsPhoneUnsupported, Mode=OneWay}" IsClosable="False"
+                                 Title="Android too old" Message="{x:Bind Stream.PhoneUnsupportedText, Mode=OneWay}" />
                         <InfoBar Severity="Informational" IsOpen="{x:Bind Stream.IsRestarting, Mode=OneWay}" IsClosable="False"
                                  Title="Restarting the stream" Message="Apps keep the camera and show the last picture meanwhile." />
 

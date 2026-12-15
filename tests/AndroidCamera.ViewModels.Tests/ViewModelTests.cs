@@ -135,6 +135,9 @@ public class SettingsViewModelTests
 
 public class StreamViewModelTests
 {
+    private static string PhoneOutput(string android) =>
+        $"Pixel\r\nGoogle\r\nPixel 4\r\n{android}\r\n  status: 3\r\n  level: 80\r\n  scale: 100\r\n  temperature: 301\r\n";
+
     [Fact]
     public async Task EditsApplyOnceAfterAPause()
     {
@@ -268,6 +271,40 @@ public class StreamViewModelTests
         vm.SizeIndex = 1;
         await Harness.Eventually(() => h.Camera.Current.Size == "1920x1080", "resolution applied");
         await Harness.Eventually(() => h.Opened == 2, "a new virtual camera for the new size");
+    }
+
+    [Theory]
+    [InlineData("11", 11)]
+    [InlineData("8.1.0", 8)]
+    [InlineData("14", 14)]
+    [InlineData("", null)]
+    [InlineData("unknown", null)]
+    public void AndroidMajorReadsTheRelease(string release, int? major) => Assert.Equal(major, StreamViewModel.AndroidMajor(release));
+
+    [Fact]
+    public async Task APhoneBeforeAndroid12IsExplained()
+    {
+        await using var h = new Harness();
+        h.Phone.AdbOutput = PhoneOutput("11");
+        using var vm = new StreamViewModel(h.Session, TimeSpan.FromMilliseconds(5));
+        h.Session.Begin();
+        await Harness.Eventually(() => vm.IsPhoneUnsupported, "warning");
+        Assert.Contains("Android 11", vm.PhoneUnsupportedText);
+        Assert.Contains("Camera mirroring is not supported before Android 12", vm.PhoneUnsupportedText);
+        vm.SourceIndex = 1; // an iPhone does not need it
+        Assert.False(vm.IsPhoneUnsupported);
+    }
+
+    [Fact]
+    public async Task APhoneWithAndroid12IsFine()
+    {
+        await using var h = new Harness();
+        h.Phone.AdbOutput = PhoneOutput("12");
+        using var vm = new StreamViewModel(h.Session, TimeSpan.FromMilliseconds(5));
+        h.Session.Begin();
+        await Harness.Eventually(() => h.Session.Phone is not null, "phone read");
+        await Task.Delay(300);
+        Assert.False(vm.IsPhoneUnsupported);
     }
 
     [Fact]
