@@ -26,6 +26,8 @@ jobs:
   build:
     name: Build, test and publish
     runs-on: [self-hosted, windows-acam]
+    # A hung test or tool must not hold the only runner (the default limit is 6 hours).
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:

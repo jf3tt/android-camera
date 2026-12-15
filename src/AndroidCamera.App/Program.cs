@@ -20,6 +20,13 @@ public static class Program
         {
             Directory.CreateDirectory(paths.Base);
             LogSetup.Configure(paths);
+            // Background failures would otherwise end the process (or vanish) without a trace in the log.
+            AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            {
+                Log.Fatal(e.ExceptionObject as Exception, "Unhandled exception");
+                Log.CloseAndFlush();
+            };
+            TaskScheduler.UnobservedTaskException += (_, e) => Log.Error(e.Exception, "Unobserved task exception");
             return Run(args, paths);
         }
         catch (Exception e)

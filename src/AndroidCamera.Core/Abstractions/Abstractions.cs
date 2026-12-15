@@ -44,8 +44,8 @@ public enum DecoderInputKind
 public sealed record DecoderInput(DecoderInputKind Kind, Stream? Stream = null, string? Address = null, ScrcpyPacketSource? Packets = null, bool Replay = false);
 
 /// <summary>
-/// Decodes compressed video, applies the picture settings and delivers BGR24 frames.
-/// Stage 2 replaces the ffmpeg implementation with Media Foundation hardware decoding.
+/// Decodes compressed video, applies the picture settings and delivers BGR24 frames
+/// (Media Foundation or ffmpeg, chosen by <see cref="AdaptiveVideoDecoder"/>).
 /// </summary>
 public interface IVideoDecoder
 {

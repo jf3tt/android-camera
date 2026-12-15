@@ -104,8 +104,14 @@ public sealed class ShellService(CameraSession session, AndroidCamera.Infrastruc
 
     private void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
-        if (_exiting || !session.Current.CloseToTray || _tray is null) return;
+        if (_exiting) return;
         args.Cancel = true;
+        if (!session.Current.CloseToTray || _tray is null)
+        {
+            // Quit the same way as the tray's Exit, so the stream stops and the phone is cleaned up before the process ends.
+            Exit();
+            return;
+        }
         HideWindow();
         if (!_hintShown)
         {
@@ -121,7 +127,7 @@ public sealed class ShellService(CameraSession session, AndroidCamera.Infrastruc
         _exiting = true;
         try
         {
-            _visible = false;
+            HideWindow(); // stopping the stream can take a few seconds
             _tray?.Dispose();
             _tray = null;
             await session.DisposeAsync();
@@ -150,12 +156,12 @@ public sealed class ShellService(CameraSession session, AndroidCamera.Infrastruc
             _mirrorItem = new ToggleMenuFlyoutItem
             {
                 Text = Messages.TrayMirror,
-                Command = new RelayCommand(() => _ = ApplyAsync(session.Current with { Mirror = !session.Current.Mirror })),
+                Command = new RelayCommand(() => _ = UpdateAsync(p => p with { Mirror = !p.Mirror })),
             };
             _autostartItem = new ToggleMenuFlyoutItem
             {
                 Text = Messages.TrayAutostart,
-                Command = new RelayCommand(() => _ = ApplyAsync(session.Current with { Autostart = !autostart.IsEnabled() })),
+                Command = new RelayCommand(() => _ = UpdateAsync(p => p with { Autostart = !autostart.IsEnabled() })),
             };
             var exit = new MenuFlyoutItem { Text = Messages.TrayExit, Command = new RelayCommand(Exit) };
             foreach (var item in new MenuFlyoutItemBase[] { show, _toggleItem, _mirrorItem, _autostartItem, new MenuFlyoutSeparator(), exit })
@@ -180,9 +186,10 @@ public sealed class ShellService(CameraSession session, AndroidCamera.Infrastruc
         }
     }
 
-    private async Task ApplyAsync(Preferences p)
+    /// <summary>Changes one setting on top of the current ones, so a concurrent edit in the settings page is not undone.</summary>
+    private async Task UpdateAsync(Func<Preferences, Preferences> change)
     {
-        try { await session.ApplyAsync(p); }
+        try { await session.UpdateAsync(change); }
         catch (Exception e) { log.LogWarning(e, "Tray: settings change failed"); }
     }
 
