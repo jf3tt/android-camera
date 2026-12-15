@@ -66,7 +66,15 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddSingleton<IAndroidTools>(sp => sp.GetRequiredService<AdbClient>());
         services.AddSingleton<AndroidSource>();
         services.AddSingleton(sp => new IPhoneSource(sp.GetRequiredService<FFmpegDecoder>(), sp.GetRequiredService<ILoggerFactory>()));
-        services.AddSingleton<IFrameSource, DeviceSource>();
+        // A still image instead of the phone, only when ANDROIDCAMERA_DEMO_IMAGE is set (screenshots, demos).
+        var demoImage = Environment.GetEnvironmentVariable(DemoFrameSource.Variable);
+        if (string.IsNullOrWhiteSpace(demoImage))
+            services.AddSingleton<IFrameSource, DeviceSource>();
+        else
+        {
+            Log.Warning("Demo mode: streaming the image {Image} instead of the phone", demoImage);
+            services.AddSingleton<IFrameSource>(new DemoFrameSource(Path.GetFullPath(demoImage)));
+        }
         services.AddSingleton<IFrameSinkFactory>(_ => new WindowsCameraSinkFactory(() => FilterRegistration.FromEmbedded().Install(s.Paths.Base)));
 
         // Core

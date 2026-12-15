@@ -13,6 +13,10 @@ public sealed record AppPaths(string Base, string Preferences, string LegacyPref
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), FolderName, "settings.json"),
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AndroidCameraGo", "settings.json"));
 
+    /// <summary>Everything in one folder, with no settings to import (demo mode).</summary>
+    public static AppPaths InFolder(string folder) =>
+        new(folder, Path.Combine(folder, "settings.json"), Path.Combine(folder, "settings.json"));
+
     /// <summary>The previous (Go) version stored its settings elsewhere; copy them once, the format is the same.</summary>
     public void ImportLegacyPreferences()
     {
