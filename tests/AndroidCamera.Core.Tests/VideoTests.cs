@@ -39,7 +39,8 @@ internal static class ScrcpyStreams
     public static byte[] Concat(params byte[][] parts) => parts.SelectMany(p => p).ToArray();
 
     /// <summary>A minimal baseline-profile SPS NAL (with header byte) for the given macroblock counts and crop.</summary>
-    public static byte[] Sps(int widthMbs, int heightMbs, int cropRight = 0, int cropBottom = 0)
+    /// <param name="vui">Writes a VUI: an aspect ratio, then the video signal type with the range flag and, when <c>Matrix</c> is set, a colour description.</param>
+    public static byte[] Sps(int widthMbs, int heightMbs, int cropRight = 0, int cropBottom = 0, (bool FullRange, int? Matrix)? vui = null)
     {
         var w = new BitWriter();
         w.Bits(66, 8); w.Bits(0xC0, 8); w.Bits(31, 8); // profile, constraints, level
@@ -60,7 +61,21 @@ internal static class ScrcpyStreams
         {
             w.Bits(0, 1);
         }
-        w.Bits(0, 1);  // vui
+        if (vui is { } v)
+        {
+            w.Bits(1, 1);                                   // vui_parameters_present
+            w.Bits(1, 1); w.Bits(255, 8); w.Bits(1, 16); w.Bits(1, 16); // aspect ratio: Extended_SAR 1:1
+            w.Bits(0, 1);                                   // overscan_info_present
+            w.Bits(1, 1); w.Bits(5, 3);                     // video_signal_type_present, video_format
+            w.Bits(v.FullRange ? 1u : 0u, 1);
+            w.Bits(v.Matrix is null ? 0u : 1u, 1);          // colour_description_present
+            if (v.Matrix is { } m) { w.Bits(1, 8); w.Bits(1, 8); w.Bits((uint)m, 8); }
+            w.Bits(0, 1); w.Bits(0, 1); w.Bits(0, 1); w.Bits(0, 1); w.Bits(0, 1); w.Bits(0, 1); // chroma loc, timing, hrd x2, pic_struct, restriction
+        }
+        else
+        {
+            w.Bits(0, 1);  // vui
+        }
         w.Bits(1, 1);  // rbsp stop bit
         return [0x67, .. w.ToBytes()];
     }
@@ -128,6 +143,25 @@ public class H264Tests
         Assert.True(SpsInfo.TryParse(H264.FindNal(data, H264.NalSps), out var info));
         Assert.Equal((1920, 1080, 42), (info.Width, info.Height, info.LevelIdc));
         Assert.Equal(0x68, H264.FindNal(data, H264.NalPps)[0]); // the other NAL units are untouched
+    }
+
+    [Fact]
+    public void SpsGivesTheColourSpaceOfItsVui()
+    {
+        SpsInfo Parse((bool, int?)? vui)
+        {
+            Assert.True(SpsInfo.TryParse(ScrcpyStreams.Sps(120, 68, 0, 4, vui), out var info));
+            Assert.Equal((1920, 1080), (info.Width, info.Height)); // the VUI does not disturb the size
+            return info;
+        }
+        Assert.Equal(YuvColorSpace.Default, Parse(null).Color);                           // no VUI: BT.601 limited, like ffmpeg
+        Assert.Equal(new YuvColorSpace(false, false), Parse((false, null)).Color);        // range only, no colour description
+        Assert.Equal(new YuvColorSpace(false, true), Parse((true, null)).Color);
+        Assert.Equal(new YuvColorSpace(true, false), Parse((false, 1)).Color);           // BT.709
+        Assert.Equal(new YuvColorSpace(false, true), Parse((true, 6)).Color);            // BT.601 (SMPTE 170M), full range
+        Assert.Equal(new YuvColorSpace(false, false), Parse((false, 5)).Color);          // BT.601 (BT.470BG)
+        Assert.Equal(new YuvColorSpace(false, false), Parse((false, 2)).Color);          // unspecified
+        Assert.Equal(new YuvColorSpace(true, false), Parse((false, 9)).Color);           // BT.2020: nearest is BT.709
     }
 
     [Fact]
@@ -268,11 +302,38 @@ public class Nv12ConverterTests
         var c = new Nv12Converter(64, 36);
         var frame = new byte[64 * 36 * 3];
         var (y, uv) = Solid(64, 36, 235, 128, 128);
-        c.Convert(y, 64, uv, 64, 64, 36, new PictureSettings(100, false, 0, 100, 100), false, frame);
+        c.Convert(y, 64, uv, 64, 64, 36, new PictureSettings(100, false, 0, 100, 100), YuvColorSpace.Default, frame);
         Assert.All(frame, b => Assert.InRange((int)b, 253, 255));
         (y, uv) = Solid(64, 36, 16, 128, 128);
-        c.Convert(y, 64, uv, 64, 64, 36, new PictureSettings(100, false, 0, 100, 100), false, frame);
+        c.Convert(y, 64, uv, 64, 64, 36, new PictureSettings(100, false, 0, 100, 100), YuvColorSpace.Default, frame);
         Assert.All(frame, b => Assert.InRange((int)b, 0, 2));
+    }
+
+    public static TheoryData<bool, bool, byte, byte, byte, int, int, int> KnownColours => new()
+    {
+        // Reference values from the BT.601/BT.709 equations: pure red in BT.601 limited range, then one warm tone read with each
+        // matrix and range (the matrix and the range each move it by several levels), then full-range black and white.
+        { false, false, 81, 90, 240, 255, 0, 0 },
+        { false, false, 140, 110, 150, 179, 134, 108 },
+        { true, false, 140, 110, 150, 184, 136, 106 },
+        { false, true, 140, 110, 150, 171, 130, 108 },
+        { true, true, 140, 110, 150, 175, 133, 107 },
+        { false, true, 0, 128, 128, 0, 0, 0 },
+        { false, true, 255, 128, 128, 255, 255, 255 },
+    };
+
+    [Theory]
+    [MemberData(nameof(KnownColours))]
+    public void ConvertsWithTheStreamsMatrixAndRange(bool bt709, bool fullRange, byte y, byte u, byte v, int r, int g, int b)
+    {
+        var c = new Nv12Converter(16, 16);
+        var frame = new byte[16 * 16 * 3];
+        var (yy, uv) = Solid(16, 16, y, u, v);
+        c.Convert(yy, 16, uv, 16, 16, 16, new PictureSettings(100, false, 0, 100, 100), new YuvColorSpace(bt709, fullRange), frame);
+        Assert.InRange(frame[2], r - 2, r + 2);
+        Assert.InRange(frame[1], g - 2, g + 2);
+        Assert.InRange(frame[0], b - 2, b + 2);
+        for (var i = 3; i < frame.Length; i++) Assert.Equal(frame[i % 3], frame[i]); // every pixel the same
     }
 
     [Fact]
@@ -281,7 +342,7 @@ public class Nv12ConverterTests
         var c = new Nv12Converter(64, 36);
         var frame = new byte[64 * 36 * 3];
         var (y, uv) = Solid(32, 24, 235, 128, 128); // 4:3 into 16:9
-        c.Convert(y, 32, uv, 32, 32, 24, new PictureSettings(100, false, 0, 100, 100), false, frame);
+        c.Convert(y, 32, uv, 32, 32, 24, new PictureSettings(100, false, 0, 100, 100), YuvColorSpace.Default, frame);
         var box = PictureSettings.Letterbox(32, 24, 64, 36);
         Assert.Equal((8, 0, 48, 36), (box.X, box.Y, box.Width, box.Height));
         Assert.Equal(0, frame[(10 * 64 + 2) * 3]);            // left bar
@@ -299,11 +360,11 @@ public class Nv12ConverterTests
         Array.Fill(uv, (byte)128);
         var c = new Nv12Converter(w, h);
         var frame = new byte[w * h * 3];
-        c.Convert(y, w, uv, w, w, h, new PictureSettings(100, false, 0, 100, 100), false, frame);
+        c.Convert(y, w, uv, w, w, h, new PictureSettings(100, false, 0, 100, 100), YuvColorSpace.Default, frame);
         Assert.True(frame[(8 * w + 2) * 3] > 250 && frame[(8 * w + 29) * 3] < 5);
-        c.Convert(y, w, uv, w, w, h, new PictureSettings(100, true, 0, 100, 100), false, frame);
+        c.Convert(y, w, uv, w, w, h, new PictureSettings(100, true, 0, 100, 100), YuvColorSpace.Default, frame);
         Assert.True(frame[(8 * w + 2) * 3] < 5 && frame[(8 * w + 29) * 3] > 250);
-        c.Convert(y, w, uv, w, w, h, new PictureSettings(200, false, 0, 100, 100), false, frame);
+        c.Convert(y, w, uv, w, w, h, new PictureSettings(200, false, 0, 100, 100), YuvColorSpace.Default, frame);
         // 2x zoom keeps the middle half: the white/black edge stays in the centre, and the picture still fills the frame.
         Assert.True(frame[(8 * w + 4) * 3] > 250 && frame[(8 * w + 27) * 3] < 5);
     }
@@ -314,12 +375,12 @@ public class Nv12ConverterTests
         var c = new Nv12Converter(16, 16);
         var frame = new byte[16 * 16 * 3];
         var (y, uv) = Solid(16, 16, 126, 128, 128); // mid grey, about 128
-        c.Convert(y, 16, uv, 16, 16, 16, new PictureSettings(100, false, 20, 100, 100), false, frame);
+        c.Convert(y, 16, uv, 16, 16, 16, new PictureSettings(100, false, 20, 100, 100), YuvColorSpace.Default, frame);
         Assert.InRange((int)frame[0], 170, 185);               // +0.2 brightness
-        c.Convert(y, 16, uv, 16, 16, 16, new PictureSettings(100, false, 0, 100, 0), false, frame);
+        c.Convert(y, 16, uv, 16, 16, 16, new PictureSettings(100, false, 0, 100, 0), YuvColorSpace.Default, frame);
         Assert.Equal(frame[0], frame[2]);                      // no saturation: neutral stays neutral
         var (cy, cuv) = Solid(16, 16, 100, 90, 200);           // a coloured picture
-        c.Convert(cy, 16, cuv, 16, 16, 16, new PictureSettings(100, false, 0, 100, 0), false, frame);
+        c.Convert(cy, 16, cuv, 16, 16, 16, new PictureSettings(100, false, 0, 100, 0), YuvColorSpace.Default, frame);
         Assert.InRange(Math.Abs(frame[0] - frame[2]), 0, 1);   // saturation 0 gives grey
     }
 
