@@ -23,6 +23,39 @@ public class PreferencesTests : IDisposable
     }
 
     [Fact]
+    public void ManualWhiteBalanceAndFocusCarryTheirValueToTheServer()
+    {
+        var p = D with { WhiteBalance = WhiteBalanceChoice.Manual, WhiteBalanceKelvin = 3200, Focus = FocusChoice.Manual, FocusPosition = 0 };
+        Assert.True(p.IsValid());
+        Assert.Equal("manual:3200", p.ServerWhiteBalance);
+        Assert.Equal("manual:0", p.ServerFocus);
+        Assert.Equal("lock", (p with { WhiteBalance = WhiteBalanceChoice.Lock }).ServerWhiteBalance);
+        Assert.Equal("continuous", D.ServerFocus);
+        Assert.True((D with { WhiteBalance = WhiteBalanceChoice.WarmFluorescent }).IsValid());
+    }
+
+    [Fact]
+    public void CapabilitiesFromTheServerLine()
+    {
+        var caps = CameraCapabilities.TryParse(
+            "[server] INFO: acam-caps: awb=auto,lock,daylight,cloudy,shade,twilight,fluorescent,warm-fluorescent,incandescent,manual kelvin=2000-10000 af=continuous,lock,manual focus=10.00");
+        Assert.NotNull(caps);
+        Assert.Equal(10, caps.WhiteBalance.Count);
+        Assert.True(caps.Supports(WhiteBalanceChoice.Manual));
+        Assert.Equal([FocusChoice.Continuous, FocusChoice.Lock, FocusChoice.Manual], caps.Focus);
+        Assert.Equal(10.0, caps.FocusDiopters);
+        Assert.True(double.IsPositiveInfinity(caps.FocusMetres(0)));
+        Assert.Equal(0.1, caps.FocusMetres(100), 6);
+        Assert.Equal(1.0 / 1.6, caps.FocusMetres(40), 6);
+
+        var front = CameraCapabilities.TryParse("[server] INFO: acam-caps: awb=auto,lock,daylight,future-mode kelvin=2000-10000 af= focus=0.00");
+        Assert.NotNull(front);
+        Assert.Equal([WhiteBalanceChoice.Auto, WhiteBalanceChoice.Lock, WhiteBalanceChoice.Daylight], front.WhiteBalance); // unknown modes are skipped
+        Assert.Empty(front.Focus);
+        Assert.Null(CameraCapabilities.TryParse("[server] INFO: Using camera '0'"));
+    }
+
+    [Fact]
     public void DefaultsAreValid() => Assert.True(D.IsValid());
 
     [Fact]
@@ -57,6 +90,8 @@ public class PreferencesTests : IDisposable
         { "decoder", p => p with { Decoder = "gpu" } },
         { "white balance", p => p with { WhiteBalance = "sunset" } },
         { "focus", p => p with { Focus = "macro" } },
+        { "colour temperature", p => p with { WhiteBalanceKelvin = 1500 } },
+        { "focus position", p => p with { FocusPosition = 101 } },
         { "ios no url", p => p with { Source = Sources.IOSWiFi } },
         { "ios file", p => p with { Source = Sources.IOSUsb, Endpoint = "file:///c:/x" } },
     };

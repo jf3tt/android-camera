@@ -15,7 +15,8 @@ public static class DecoderChoice
 
 /// <summary>
 /// How the phone camera sets white balance (the scrcpy server's <c>camera_awb</c>, a patch of ours). Auto lets the phone adapt
-/// all the time, which in mixed light makes the picture drift between blue and yellow; Lock adapts only at the start of the stream.
+/// all the time, which in mixed light makes the picture drift between blue and yellow; Lock adapts briefly, then keeps the colours;
+/// the presets and Manual (a colour temperature, <see cref="Preferences.WhiteBalanceKelvin"/>) never adapt.
 /// </summary>
 public static class WhiteBalanceChoice
 {
@@ -23,19 +24,34 @@ public static class WhiteBalanceChoice
     public const string Lock = "lock";
     public const string Daylight = "daylight";
     public const string Cloudy = "cloudy";
+    public const string Shade = "shade";
+    public const string Twilight = "twilight";
     public const string Incandescent = "incandescent";
     public const string Fluorescent = "fluorescent";
+    public const string WarmFluorescent = "warm-fluorescent";
+    public const string Manual = "manual";
 
-    public static bool IsValid(string value) => value is Auto or Lock or Daylight or Cloudy or Incandescent or Fluorescent;
+    public const int MinKelvin = 2000, MaxKelvin = 10000;
+
+    public static IReadOnlyList<string> All { get; } =
+        [Auto, Lock, Daylight, Cloudy, Shade, Twilight, Incandescent, Fluorescent, WarmFluorescent, Manual];
+
+    public static bool IsValid(string value) => All.Contains(value);
 }
 
-/// <summary>How the phone camera focuses (the scrcpy server's <c>camera_af</c>): continuously, or once at the start of the stream.</summary>
+/// <summary>
+/// How the phone camera focuses (the scrcpy server's <c>camera_af</c>): continuously, continuously until it has focused and then
+/// locked, or at a fixed distance (<see cref="Preferences.FocusPosition"/>).
+/// </summary>
 public static class FocusChoice
 {
     public const string Continuous = "continuous";
     public const string Lock = "lock";
+    public const string Manual = "manual";
 
-    public static bool IsValid(string value) => value is Continuous or Lock;
+    public static IReadOnlyList<string> All { get; } = [Continuous, Lock, Manual];
+
+    public static bool IsValid(string value) => All.Contains(value);
 }
 
 public static class Sources
@@ -68,8 +84,12 @@ public sealed record Preferences
     public bool Mirror { get; init; }
     /// <summary>One of <see cref="WhiteBalanceChoice"/>; Android only.</summary>
     public string WhiteBalance { get; init; } = WhiteBalanceChoice.Auto;
+    /// <summary>Colour temperature for <see cref="WhiteBalanceChoice.Manual"/>, in kelvin.</summary>
+    public int WhiteBalanceKelvin { get; init; } = 5000;
     /// <summary>One of <see cref="FocusChoice"/>; Android only.</summary>
     public string Focus { get; init; } = FocusChoice.Continuous;
+    /// <summary>Lens position for <see cref="FocusChoice.Manual"/>: 0 is infinity, 100 the closest distance.</summary>
+    public int FocusPosition { get; init; } = 30;
 
     /// <summary>Retry after the stream is lost.</summary>
     public bool Reconnect { get; init; } = true;
@@ -90,8 +110,36 @@ public sealed record Preferences
     public Preferences WithPicture(Preferences source) =>
         this with { Zoom = source.Zoom, Mirror = source.Mirror, Light = source.Light, Contrast = source.Contrast, Color = source.Color };
 
+    /// <summary>These preferences with the phone camera's white balance and focus taken from <paramref name="source"/>.</summary>
+    public Preferences WithCameraControls(Preferences source) =>
+        this with
+        {
+            WhiteBalance = source.WhiteBalance, WhiteBalanceKelvin = source.WhiteBalanceKelvin,
+            Focus = source.Focus, FocusPosition = source.FocusPosition,
+        };
+
+    /// <summary>Everything the panel next to the preview edits: picture adjustments and the camera's white balance and focus.</summary>
+    public Preferences WithPanel(Preferences source) => WithPicture(source).WithCameraControls(source);
+
     /// <summary>Whether the two differ only in picture adjustments and settings that never affect the stream.</summary>
     public bool SameStreamExceptPicture(Preferences other) => StreamPart.WithPicture(other) == other.StreamPart;
+
+    /// <summary>Whether the two differ only in white balance and focus and settings that never affect the stream.</summary>
+    public bool SameStreamExceptCameraControls(Preferences other) => StreamPart.WithCameraControls(other) == other.StreamPart;
+
+    /// <summary>Whether the two differ only in what the panel edits (see <see cref="WithPanel"/>) and settings that never affect the stream.</summary>
+    public bool SameStreamExceptPanel(Preferences other) => StreamPart.WithPanel(other) == other.StreamPart;
+
+    /// <summary>
+    /// The <c>camera_awb</c> value for the scrcpy server: the choice, or <c>manual:K</c> with the colour temperature.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string ServerWhiteBalance => WhiteBalance == WhiteBalanceChoice.Manual
+        ? "manual:" + WhiteBalanceKelvin.ToString(CultureInfo.InvariantCulture) : WhiteBalance;
+
+    /// <summary>The <c>camera_af</c> value for the scrcpy server: the choice, or <c>manual:N</c> with the lens position.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string ServerFocus => Focus == FocusChoice.Manual ? "manual:" + FocusPosition.ToString(CultureInfo.InvariantCulture) : Focus;
 
     public bool IsValid()
     {
@@ -112,7 +160,8 @@ public sealed record Preferences
         return (Lens is "front" or "back") &&
                (FPS is "15" or "24" or "30") &&
                Between(Rate, 2, 16) && Between(Zoom, 100, 300) && Between(Light, -50, 50) &&
-               Between(Contrast, 50, 150) && Between(Color, 0, 200);
+               Between(Contrast, 50, 150) && Between(Color, 0, 200) &&
+               Between(WhiteBalanceKelvin, WhiteBalanceChoice.MinKelvin, WhiteBalanceChoice.MaxKelvin) && Between(FocusPosition, 0, 100);
     }
 
     private static bool Between(int v, int lo, int hi) => v >= lo && v <= hi;

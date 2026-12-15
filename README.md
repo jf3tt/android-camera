@@ -41,7 +41,7 @@ Install the Visual Studio 2022 or 2026 C++ x64 build tools and Windows SDK 10.0.
 | File             | Where it comes from                                     |
 |------------------|---------------------------------------------------------|
 | `scrcpy.zip`     | the official `scrcpy-win64-v5.0.1.zip`; not committed, downloaded and checksum-verified by `scripts/fetch-scrcpy.ps1` |
-| `scrcpy-server`  | committed in `third_party/scrcpy/`: the scrcpy v5.0.1 server with `third_party/scrcpy/camera-controls.patch` (white balance and focus options), replacing the server of `scrcpy.zip`; `bash third_party/scrcpy/build-server.sh` rebuilds it byte for byte (JDK 17+, Android SDK build-tools 36.0.0 and platform 36) |
+| `scrcpy-server`  | committed in `third_party/scrcpy/`: the scrcpy v5.0.1 server with `third_party/scrcpy/camera-controls.patch` (white balance and focus options, and a control message that changes them while the camera streams), replacing the server of `scrcpy.zip`; `bash third_party/scrcpy/build-server.sh` rebuilds it byte for byte (JDK 17+, Android SDK build-tools 36.0.0 and platform 36) |
 | `AndroidUSB.dll` | committed in `third_party/softcam/`: [softcam](https://github.com/tshino/softcam) at `fa38d892bd931b761588f9b7641ba49f006953f0` with `third_party/softcam/softcam.patch`, target `softcam`, Release x64 (licence in `third_party/softcam/LICENSE.txt`) |
 
 ```
@@ -136,13 +136,22 @@ rotated at about 1 MB and one previous file is kept.
   Media Foundation decodes on the GPU (DXVA through a D3D11 device) and also does the zoom, scaling,
   mirror, brightness, contrast and saturation there; without a usable GPU it decodes in software.
   Late frames are skipped instead of queued.
-- Android white balance and focus (Settings → White balance, Focus). **Automatic** / **Continuous**
-  (default) let the phone adapt all the time; in mixed light (a blue screen or LED and a warm lamp)
-  its automatic white balance keeps shifting the picture between blue and yellow, and continuous
-  autofocus can hunt. **Lock after start** lets the phone adapt for about two seconds after the
-  stream starts and then keeps white balance or focus fixed until the stream restarts. White balance
-  also has fixed presets (daylight, cloudy, incandescent, fluorescent). These are options of our
-  build of the scrcpy server (`third_party/scrcpy`).
+- Android white balance and focus, under *Camera* on the picture panel. They are set in the phone
+  camera and change while it streams (no restart; applications keep getting frames). The lists show
+  what the phone camera reports it supports once the stream has started:
+  - White balance: **Automatic** (default) follows the light all the time; in mixed light (a blue
+    screen or LED and a warm lamp) it keeps shifting the picture between blue and yellow.
+    **Automatic, then locked** adapts for a moment and then keeps the colours (AWB lock). The
+    presets (daylight, cloudy, shade, twilight, incandescent, fluorescent, warm fluorescent) and
+    **Manual temperature** (2000–10000 K) never adapt. Without Android 16's colour-temperature mode
+    (the Redmi 9T has none), a temperature is turned into white balance gains and a colour matrix
+    from the sensor calibration; on the Redmi 9T 2850 K matches the camera's incandescent preset
+    and 6500 K is close to its cloudy preset.
+  - Focus: **Continuous autofocus** (default), **Autofocus, then locked** (focuses once, then the
+    lens stops hunting) and **Manual** (a fixed distance, shown approximately). A fixed-focus
+    camera (the Redmi's front camera) shows no focus choice.
+  These are features of our build of the scrcpy server (`third_party/scrcpy`); the app sends them
+  over scrcpy's control socket.
 - Live preview with stream statistics (frame rate, bitrate from the phone, uptime).
 - "In use" indicator: whether an application currently reads the virtual camera.
   Optionally the phone camera is paused while nobody uses it (10 s grace period).
@@ -152,14 +161,17 @@ rotated at about 1 MB and one previous file is kept.
 - Camera list read from the phone (`scrcpy --list-camera-sizes`), with a warning
   when the chosen camera does not offer the selected size or frame rate.
 - Picture panel to the right of the preview (the **Picture** button shows or hides it): digital
-  zoom and mirror under *Framing*, brightness, contrast and saturation under *Color*, and **Reset**
-  for these five only. Changes apply to the picture right away and are saved; with the Media
+  zoom and mirror under *Framing*, brightness, contrast and saturation under *Color*, white balance
+  and focus under *Camera* (Android), and **Reset** for the panel only. Changes apply to the picture right away and are saved; with the Media
   Foundation decoder they do not restart the stream (ffmpeg bakes them in at start, so there the
   stream restarts once you stop dragging). In a window narrower than 880 px the panel opens over
   the preview instead of beside it.
 - Settings (the gear) hold the stream and the app: device, camera, resolution, frame rate,
-  bitrate, white balance, focus, decoder, reconnect, pause when unused, tray and autostart. They apply immediately
-  (after a short pause while you keep editing); only changes that affect the stream restart it.
+  bitrate, decoder, reconnect, pause when unused, tray and autostart. They apply immediately
+  (after a short pause while you keep editing); only changes that affect the stream restart it. A
+  restart keeps the virtual camera (unless the resolution changes), so an application that has it
+  open (Google Meet, Teams, the Camera app) shows the last picture for a moment and then the new
+  stream, without reopening the camera.
 - Tray icon: show the window, start or stop, mirror, start with Windows, exit.
   Closing the window keeps the camera running in the tray (can be turned off).
 
