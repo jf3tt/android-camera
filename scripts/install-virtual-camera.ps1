@@ -1,4 +1,4 @@
-# Run once in elevated, 64-bit PowerShell from the built application directory.
+# Run once in elevated, 64-bit PowerShell from the built application directory (the Setup.exe installer runs it too).
 # -Uninstall removes the registration and every installed copy of the source DLL.
 #Requires -RunAsAdministrator
 param([switch]$Uninstall)
@@ -31,3 +31,7 @@ $key = New-Item -Path "$classKey\InprocServer32" -Force
 $key.SetValue('', $destination)
 $key.SetValue('ThreadingModel', 'Both')
 Write-Output "Registered $destination"
+# Copies left by earlier builds: delete the ones Frame Server no longer holds; -Uninstall removes the rest.
+foreach ($old in Get-ChildItem -LiteralPath $directory -Filter 'AndroidCameraSource-*.dll' -File) {
+    if ($old.FullName -ne $destination) { try { Remove-Item -LiteralPath $old.FullName } catch { Write-Output "Still in use, kept: $($old.Name)" } }
+}
