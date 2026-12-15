@@ -1,0 +1,36 @@
+<Window
+    x:Class="AndroidCamera.App.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Android USB Camera">
+    <Grid x:Name="Root">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- 32 px title bar with a 16 px icon; Mica shows through. -->
+        <Grid x:Name="AppTitleBar" Height="32" Background="Transparent">
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="12,0,0,0">
+                <Image Source="ms-appx:///Assets/AppIcon.ico" Width="16" Height="16" AutomationProperties.AccessibilityView="Raw" />
+                <TextBlock x:Name="TitleText" Text="Android USB Camera" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
+            </StackPanel>
+        </Grid>
+
+        <NavigationView x:Name="Nav" Grid.Row="1"
+                        PaneDisplayMode="Top"
+                        IsBackButtonVisible="Collapsed"
+                        IsSettingsVisible="True"
+                        SelectionChanged="OnNavSelectionChanged"
+                        Background="Transparent">
+            <NavigationView.MenuItems>
+                <NavigationViewItem x:Name="CameraItem" Content="Camera" Tag="camera" AutomationProperties.Name="Camera">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE722;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.MenuItems>
+            <Frame x:Name="ContentFrame" />
+        </NavigationView>
+    </Grid>
+</Window>

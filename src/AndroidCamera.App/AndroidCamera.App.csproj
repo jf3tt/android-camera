@@ -16,8 +16,42 @@
     <SelfContained>true</SelfContained>
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
   </PropertyGroup>
+  <PropertyGroup>
+    <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <DebugType>none</DebugType>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260921001" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
+    <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.3.261208" />
+    <PackageReference Include="H.NotifyIcon.WinUI" Version="2.3.2" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="9.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging" Version="9.0.0" />
+    <PackageReference Include="Serilog.Extensions.Logging" Version="9.0.2" />
+    <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AndroidCamera.Core\AndroidCamera.Core.csproj" />
+    <ProjectReference Include="..\AndroidCamera.Infrastructure\AndroidCamera.Infrastructure.csproj" />
+    <ProjectReference Include="..\AndroidCamera.ViewModels\AndroidCamera.ViewModels.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="Assets\AppIcon.ico" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- The Windows App SDK metapackage also brings its AI, ML and Widgets components (onnxruntime.dll and DirectML.dll alone are
+       about 40 MB). This app does not use them, so they are left out of the published folder. -->
+  <Target Name="DropUnusedWindowsAppSdkComponents" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <_Unused Include="@(ResolvedFileToPublish)"
+               Condition="'%(Extension)' != '.winmd' And ('%(Filename)' == 'onnxruntime' Or '%(Filename)' == 'onnxruntime_providers_shared' Or '%(Filename)' == 'DirectML'
+                          Or $([System.String]::Copy('%(Filename)').StartsWith('Microsoft.Windows.AI.'))
+                          Or $([System.String]::Copy('%(Filename)').StartsWith('Microsoft.Windows.Workloads'))
+                          Or $([System.String]::Copy('%(Filename)').StartsWith('Microsoft.Windows.Widgets'))
+                          Or $([System.String]::Copy('%(Filename)').StartsWith('workloads')))" />
+      <ResolvedFileToPublish Remove="@(_Unused)" />
+    </ItemGroup>
+  </Target>
 </Project>
