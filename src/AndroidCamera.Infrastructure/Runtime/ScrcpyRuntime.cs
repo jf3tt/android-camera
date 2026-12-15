@@ -26,14 +26,19 @@ public sealed record ScrcpyLocation(string Directory, string Adb)
     }
 }
 
-/// <summary>Extracts the embedded official scrcpy Windows build.</summary>
-public sealed class ScrcpyRuntime(Func<Stream> openBundle, ILogger<ScrcpyRuntime> log)
+/// <summary>
+/// Extracts the embedded official scrcpy Windows build, with its server replaced by ours when one is given (third_party/scrcpy:
+/// the same version plus white balance and focus options).
+/// </summary>
+public sealed class ScrcpyRuntime(Func<Stream> openBundle, ILogger<ScrcpyRuntime> log, Func<Stream>? openServer = null)
 {
     private static readonly string[] RequiredFiles = ["scrcpy.exe", "scrcpy-server", "adb.exe"];
 
     public static ScrcpyRuntime FromEmbedded(ILogger<ScrcpyRuntime> log) => new(() =>
         typeof(ScrcpyRuntime).Assembly.GetManifestResourceStream("scrcpy.zip")
-        ?? throw new FileNotFoundException("scrcpy.zip is not embedded: run scripts/fetch-scrcpy.ps1 and rebuild"), log);
+        ?? throw new FileNotFoundException("scrcpy.zip is not embedded: run scripts/fetch-scrcpy.ps1 and rebuild"), log,
+        () => typeof(ScrcpyRuntime).Assembly.GetManifestResourceStream("scrcpy-server")
+        ?? throw new FileNotFoundException("scrcpy-server is not embedded"));
 
     /// <summary>
     /// Extracts the bundle once into a directory named after its hash. The
@@ -44,10 +49,12 @@ public sealed class ScrcpyRuntime(Func<Stream> openBundle, ILogger<ScrcpyRuntime
     {
         Directory.CreateDirectory(baseDir);
         string name;
-        using (var bundle = openBundle())
+        using (var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
         {
-            var hash = SHA256.HashData(bundle);
-            name = $"scrcpy-{ScrcpyLocation.Version}-{Convert.ToHexStringLower(hash)[..12]}";
+            using (var bundle = openBundle()) hash.AppendData(SHA256.HashData(bundle));
+            if (openServer is not null)
+                using (var server = openServer()) hash.AppendData(SHA256.HashData(server));
+            name = $"scrcpy-{ScrcpyLocation.Version}-{Convert.ToHexStringLower(hash.GetHashAndReset())[..12]}";
         }
         var dest = Path.Combine(baseDir, name);
         if (Directory.Exists(dest)) return dest;
@@ -57,6 +64,12 @@ public sealed class ScrcpyRuntime(Func<Stream> openBundle, ILogger<ScrcpyRuntime
         try
         {
             using (var bundle = openBundle()) Unpack(bundle, tmp);
+            if (openServer is not null)
+            {
+                using var server = openServer();
+                using var file = File.Create(Path.Combine(tmp, "scrcpy-server"));
+                server.CopyTo(file);
+            }
             try
             {
                 Directory.Move(tmp, dest);

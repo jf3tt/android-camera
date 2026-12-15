@@ -11,6 +11,8 @@ public sealed partial class SettingsPage : Page
 
     public IReadOnlyList<string> SourceLabels => SettingsViewModel.SourceLabels;
     public IReadOnlyList<string> DecoderLabels => SettingsViewModel.DecoderLabels;
+    public IReadOnlyList<string> WhiteBalanceLabels => SettingsViewModel.WhiteBalanceLabels;
+    public IReadOnlyList<string> FocusLabels => SettingsViewModel.FocusLabels;
     public IReadOnlyList<string> SizeLabels => SettingsViewModel.SizeLabels;
 
     public SettingsPage() => InitializeComponent();

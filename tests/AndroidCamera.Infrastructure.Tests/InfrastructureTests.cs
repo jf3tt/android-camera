@@ -59,6 +59,34 @@ public class ScrcpyRuntimeTests
     }
 
     [Fact]
+    public void OurServerReplacesTheBundledOneAndItsChangeReextracts()
+    {
+        using var dir = new TempDir();
+        Func<Stream> Server(string text) => () => new MemoryStream(System.Text.Encoding.UTF8.GetBytes(text));
+        var first = new ScrcpyRuntime(Zip(Good), NullLogger<ScrcpyRuntime>.Instance, Server("ours")).EnsureExtracted(dir);
+        Assert.Equal("ours", File.ReadAllText(Path.Combine(first, "scrcpy-server")));
+        Assert.Equal("adb", File.ReadAllText(Path.Combine(first, "adb.exe")));
+        var updated = new ScrcpyRuntime(Zip(Good), NullLogger<ScrcpyRuntime>.Instance, Server("ours, rebuilt")).EnsureExtracted(dir);
+        Assert.NotEqual(first, updated);
+        Assert.Equal("ours, rebuilt", File.ReadAllText(Path.Combine(updated, "scrcpy-server")));
+        Assert.Equal([updated], Directory.GetDirectories(dir));
+    }
+
+    [Fact]
+    public void EmbeddedServerHasTheCameraControls()
+    {
+        // third_party/scrcpy/scrcpy-server must be the patched build: its dex knows the white balance and focus options.
+        using var server = typeof(ScrcpyRuntime).Assembly.GetManifestResourceStream("scrcpy-server");
+        Assert.NotNull(server);
+        using var zip = new ZipArchive(server, ZipArchiveMode.Read);
+        using var dex = new MemoryStream();
+        using (var entry = zip.GetEntry("classes.dex")!.Open()) entry.CopyTo(dex);
+        var text = System.Text.Encoding.ASCII.GetString(dex.ToArray());
+        foreach (var option in new[] { "camera_awb", "camera_af", "Lock camera white balance", "Lock camera focus" })
+            Assert.Contains(option, text);
+    }
+
+    [Fact]
     public void RejectsIncompleteAndDuplicateBundles()
     {
         using var dir = new TempDir();
@@ -272,4 +300,13 @@ public class DecoderTests
     [InlineData("2", "back", "camera_id=2")]
     public void CameraArgument(string id, string lens, string expected) =>
         Assert.Equal(expected, AndroidSource.CameraArg(Preferences.Defaults with { CameraID = id, Lens = lens }));
+
+    [Fact]
+    public void WhiteBalanceAndFocusArgumentsOnlyWhenNotDefault()
+    {
+        Assert.Empty(AndroidSource.CameraControlArgs(Preferences.Defaults)); // defaults: the same command line as with the stock server
+        Assert.Equal(["camera_awb=lock", "camera_af=lock"],
+            AndroidSource.CameraControlArgs(Preferences.Defaults with { WhiteBalance = WhiteBalanceChoice.Lock, Focus = FocusChoice.Lock }));
+        Assert.Equal(["camera_awb=incandescent"], AndroidSource.CameraControlArgs(Preferences.Defaults with { WhiteBalance = WhiteBalanceChoice.Incandescent }));
+    }
 }
