@@ -1,5 +1,13 @@
 # Интерфейс Android USB Camera и дизайн Windows 11
 
+> **Статус.** Этот бриф — дизайн-спецификация интерфейса. Приложение переписано на C# с нативным WinUI 3
+> (см. `README.md`), поэтому разделы 1, 4 и 6 описывают прежнюю версию на WebView2 и приведены как история;
+> разделы 2 и 3 (правила Windows 11 и решения) реализованы нативными контролами WinUI 3:
+> Mica (`MicaBackdrop`), системные тема/акцент/контрастные темы, Segoe UI Variable и type ramp, сетка 4 px,
+> `SettingsCard` и `NavigationView`, `InfoBar` для ошибок, `ToggleSwitch` для настроек, которые действуют сразу,
+> клавиатура и Narrator (`AutomationProperties`), Per-Monitor DPI, значок в области уведомлений с нативным меню.
+
+
 Краткий дизайн-бриф: какие правила Microsoft применимы к этому приложению и что мы из них делаем.
 Используются только первичные источники (learn.microsoft.com). Язык интерфейса остаётся английским, как был.
 
@@ -92,18 +100,8 @@
 - Mica для окна с WebView2 достигается прозрачным фоном браузера над системным backdrop окна; это поддерживаемый способ, но зависит от версии Windows (≥ 22621).
 - Тёмное меню трея использует недокументированные функции `uxtheme` (ординалы 135/136), как и большинство Win32-приложений; при отказе меню остаётся светлым.
 
-## 5. Скриншоты (`docs/screenshots/`)
 
-Снято на Windows 11 (сборка 26300) с реальным телефоном; ffmpeg на тестовой машине не установлен, поэтому превью пустое и показан InfoBar с ошибкой.
-
-| | Тёмная тема | Светлая тема |
-|---|---|---|
-| До | `before-dark.png` | `before-light.png` (страница всегда тёмная) |
-| После, вкладка Stream | `after-dark.png` | `after-light.png` |
-| После, Image / App | `after-dark-app.png` | `after-light-image.png` |
-| Меню значка в трее | `after-dark-tray.png` | `after-light-tray.png` |
-
-## 6. Что реализовано
+## 5. Что реализовано
 
 - `studio.html`: токены WinUI (светлая/тёмная/контрастная темы), Segoe UI Variable, type ramp, сетка 4 px, радиусы 4/8 px, Segoe Fluent Icons, ComboBox/CheckBox/Slider/сегментный переключатель/InfoBar/вкладки с ARIA и стрелками, фокус, `prefers-reduced-motion`, `forced-colors`.
 - `theme.go`, `theme_windows.go`: акцентная палитра (с тестом разбора), Mica, тёмная рамка, DPI-awareness (Per-Monitor v2), тёмное меню.

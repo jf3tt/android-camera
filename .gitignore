@@ -1,15 +1,9 @@
 # Build output
 *.exe
-/androidcamera
 /dist/
 
-# Downloaded at build time by scripts/fetch-scrcpy.{sh,ps1} (checksum-verified)
+# Downloaded at build time by scripts/fetch-scrcpy.{sh,ps1} (checksum-verified) and embedded by the build
 /scrcpy.zip
-
-# Go test and coverage output
-*.test
-*.out
-coverage.*
 
 # Editors and OS
 .idea/
