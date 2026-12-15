@@ -33,12 +33,12 @@ anywhere. Register the camera source once as described below, then run `AndroidC
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every push and pull request on `windows-latest`:
+`.github/workflows/ci.yml` runs on pushes to main and on pull requests on the self-hosted Windows runner (labels `self-hosted, windows-acam`; it needs the Visual Studio C++ x64 tools and a Windows 11 SDK, the workflow installs the .NET SDK):
 fetch scrcpy, restore, build, test and `dotnet publish`; the published folder is uploaded as the
 artifact `AndroidCamera-win-x64-<commit>` (kept 30 days) together with a SHA-256 file.
 
 `.github/workflows/release.yml` runs when a `v*` tag is pushed (or manually for an existing tag): the same
-build and tests on `windows-latest`, then `scripts/publish.ps1 -Version <tag>` and a GitHub Release with
+build and tests on that runner, then `scripts/publish.ps1 -Version <tag>` and a GitHub Release with
 `AndroidCamera-<version>-win-x64.zip`, its `.sha256` file and the notes from `docs/release-notes/<tag>.md`.
 
 `ffmpeg.exe` is not part of the artifact; see the runtime requirements. The tests that need it

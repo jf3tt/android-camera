@@ -1,7 +1,7 @@
 name: Release
 
-# Builds the self-contained x64 zip on a GitHub-hosted Windows runner (WinUI and the MSVC camera source
-# cannot be built elsewhere) and publishes it as a GitHub Release for the pushed v* tag.
+# Builds the self-contained x64 zip on the repository's self-hosted Windows runner (WinUI and the MSVC
+# camera source need Windows with the Visual Studio C++ x64 tools and a Windows 11 SDK) and publishes it as a GitHub Release for the pushed v* tag.
 on:
   push:
     tags: ["v*"]
@@ -23,28 +23,37 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
   TAG: ${{ github.event.inputs.tag || github.ref_name }}
 
+# The self-hosted runner has Windows PowerShell 5.1, not pwsh.
+defaults:
+  run:
+    shell: powershell
+
 jobs:
   release:
     name: Build and release
-    runs-on: windows-latest
+    runs-on: [self-hosted, windows-acam]
     steps:
       - uses: actions/checkout@v4
         with:
           ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
 
+      # Installed under the runner's tool cache: the runner is not elevated and keeps its folders between jobs.
       - uses: actions/setup-dotnet@v4
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.tool_cache }}\dotnet
         with:
           global-json-file: global.json
 
       - name: Version from tag
         id: version
-        shell: pwsh
+        shell: powershell
         run: |
           if ($env:TAG -notmatch '^v(\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?)$') { throw "Tag $env:TAG is not vX.Y.Z" }
-          "version=$($Matches[1])" >> $env:GITHUB_OUTPUT
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "version=$($Matches[1])"
 
       - name: Fetch scrcpy
-        shell: pwsh
+        shell: powershell
         run: ./scripts/fetch-scrcpy.ps1
 
       - name: Restore
@@ -63,7 +72,7 @@ jobs:
         run: ./scripts/publish.ps1 -Version ${{ steps.version.outputs.version }}
 
       - name: Check the archive
-        shell: pwsh
+        shell: powershell
         run: |
           $zip = "artifacts/AndroidCamera-${{ steps.version.outputs.version }}-win-x64.zip"
           Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -76,7 +85,7 @@ jobs:
           if (-not $v.StartsWith("${{ steps.version.outputs.version }}")) { throw "AndroidCamera.exe has version $v" }
 
       - name: Create or update the GitHub Release
-        shell: pwsh
+        shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
@@ -84,11 +93,12 @@ jobs:
           $zip = "artifacts/AndroidCamera-$env:VERSION-win-x64.zip"
           $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
           $notes = "docs/release-notes/$env:TAG.md"
-          $body = if (Test-Path $notes) { Get-Content $notes -Raw } else { "Android USB Camera $env:VERSION" }
+          $body = if (Test-Path $notes) { Get-Content $notes -Raw -Encoding UTF8 } else { "Android USB Camera $env:VERSION" }
           $fence = '```'
           $body += "`n### SHA256`n$fence`n$hash  AndroidCamera-$env:VERSION-win-x64.zip`n$fence`n"
-          Set-Content -Path release-notes.md -Value $body -Encoding utf8NoBOM
-          gh release view $env:TAG *> $null
+          [IO.File]::WriteAllText((Join-Path (Get-Location) "release-notes.md"), $body, (New-Object Text.UTF8Encoding $false))
+          # cmd hides the "release not found" stderr, which Windows PowerShell would turn into a terminating error.
+          cmd /c "gh release view %TAG% >nul 2>&1"
           if ($LASTEXITCODE -eq 0) {
             gh release upload $env:TAG $zip "$zip.sha256" --clobber
             if ($LASTEXITCODE -ne 0) { throw "gh release upload failed" }
