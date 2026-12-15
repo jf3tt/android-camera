@@ -77,11 +77,13 @@ public sealed class FFmpegDecoder(FFmpegLocator locator, ILogger<FFmpegDecoder> 
             source = new ScrcpyAnnexBStream(input.Packets ?? new ScrcpyPacketSource(input.Stream!), input.Replay);
         using var process = ProcessRunner.StartHidden(ffmpeg, args, redirectInput: source is not null);
         var stderr = new TailBuffer(4096);
+        var redact = Redactor(input.Address);
         process.ErrorDataReceived += (_, e) =>
         {
             if (string.IsNullOrWhiteSpace(e.Data)) return;
-            stderr.AppendLine(e.Data);
-            log.LogWarning("ffmpeg: {Line}", e.Data.Trim());
+            var line = redact(e.Data);
+            stderr.AppendLine(line);
+            log.LogWarning("ffmpeg: {Line}", line.Trim());
         };
         process.BeginErrorReadLine();
         using var killOnCancel = ct.Register(() => ProcessRunner.Kill(process));
@@ -126,6 +128,22 @@ public sealed class FFmpegDecoder(FFmpegLocator locator, ILogger<FFmpegDecoder> 
             await FinishAsync(process, TimeSpan.Zero).ConfigureAwait(false);
             if (pump is not null) await pump.ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// ffmpeg repeats the input address in its errors; this removes the user name and password from such a line
+    /// before it reaches the log or the window.
+    /// </summary>
+    internal static Func<string, string> Redactor(string? address)
+    {
+        if (address is null || !StreamUrl.TryParse(address, out var url) || !url.HasUserInfo) return line => line;
+        var full = url.ToString();
+        var safe = url.WithoutUserInfo().ToString();
+        var prefix = url.Scheme.Length + "://".Length;
+        var userInfo = full.Substring(prefix, full.Length - safe.Length); // "user:password@" as ffmpeg was given it
+        return userInfo.Length > 1
+            ? line => line.Replace(address, safe, StringComparison.Ordinal).Replace(userInfo, "", StringComparison.Ordinal)
+            : line => line.Replace(address, safe, StringComparison.Ordinal);
     }
 
     /// <summary>Lets ffmpeg exit on its own for up to <paramref name="grace"/>, then kills it.</summary>

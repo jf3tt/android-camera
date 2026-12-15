@@ -254,6 +254,18 @@ public class DecoderTests
             string.Join(' ', mjpeg.Skip(mjpeg.IndexOf("-protocol_whitelist")).Take(8)));
     }
 
+    [Fact]
+    public void FFmpegMessagesHideStreamCredentials()
+    {
+        const string address = "rtsp://me:s%40cret@192.168.1.5:8554/live";
+        var redact = FFmpegDecoder.Redactor(address);
+        Assert.Equal("Error opening input file rtsp://192.168.1.5:8554/live.", redact($"Error opening input file {address}."));
+        Assert.Equal("[rtsp @ 0x1] method DESCRIBE failed for rtsp://127.0.0.1:50000/live",
+            redact("[rtsp @ 0x1] method DESCRIBE failed for rtsp://me:s%40cret@127.0.0.1:50000/live"));
+        Assert.Equal("Connection refused", FFmpegDecoder.Redactor("http://h/x")("Connection refused"));
+        Assert.Equal("pipe:0: end of file", FFmpegDecoder.Redactor(null)("pipe:0: end of file"));
+    }
+
     [Theory]
     [InlineData("", "back", "camera_facing=back")]
     [InlineData("", "front", "camera_facing=front")]
