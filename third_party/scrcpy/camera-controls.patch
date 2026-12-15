@@ -1,0 +1,198 @@
+diff --git a/server/src/main/java/com/genymobile/scrcpy/Options.java b/server/src/main/java/com/genymobile/scrcpy/Options.java
+index 26a6ba9..7ffa84a 100644
+--- a/server/src/main/java/com/genymobile/scrcpy/Options.java
++++ b/server/src/main/java/com/genymobile/scrcpy/Options.java
+@@ -9,6 +9,7 @@ import com.genymobile.scrcpy.model.Orientation;
+ import com.genymobile.scrcpy.model.Size;
+ import com.genymobile.scrcpy.util.Ln;
+ import com.genymobile.scrcpy.video.CameraAspectRatio;
++import com.genymobile.scrcpy.video.CameraCapture;
+ import com.genymobile.scrcpy.video.CameraFacing;
+ import com.genymobile.scrcpy.video.VideoCodec;
+ import com.genymobile.scrcpy.video.VideoSource;
+@@ -49,6 +50,8 @@ public class Options {
+     private int cameraFps;
+     private boolean cameraHighSpeed;
+     private boolean cameraTorch;
++    private String cameraAwb = "auto";
++    private String cameraAf = "continuous";
+     private boolean showTouches;
+     private boolean stayAwake;
+     private int screenOffTimeout = -1;
+@@ -195,6 +198,14 @@ public class Options {
+         return cameraTorch;
+     }
+ 
++    public String getCameraAwb() {
++        return cameraAwb;
++    }
++
++    public String getCameraAf() {
++        return cameraAf;
++    }
++
+     public boolean getShowTouches() {
+         return showTouches;
+     }
+@@ -521,6 +532,18 @@ public class Options {
+                 case "camera_torch":
+                     options.cameraTorch = Boolean.parseBoolean(value);
+                     break;
++                case "camera_awb":
++                    if (!CameraCapture.isValidAwb(value)) {
++                        throw new IllegalArgumentException("Unsupported camera_awb value: " + value);
++                    }
++                    options.cameraAwb = value;
++                    break;
++                case "camera_af":
++                    if (!"continuous".equals(value) && !"lock".equals(value)) {
++                        throw new IllegalArgumentException("Unsupported camera_af value: " + value);
++                    }
++                    options.cameraAf = value;
++                    break;
+                 case "new_display":
+                     options.newDisplay = parseNewDisplay(value);
+                     break;
+diff --git a/server/src/main/java/com/genymobile/scrcpy/video/CameraCapture.java b/server/src/main/java/com/genymobile/scrcpy/video/CameraCapture.java
+index fb52969..4e0d425 100644
+--- a/server/src/main/java/com/genymobile/scrcpy/video/CameraCapture.java
++++ b/server/src/main/java/com/genymobile/scrcpy/video/CameraCapture.java
+@@ -25,6 +25,8 @@ import android.hardware.camera2.CameraDevice;
+ import android.hardware.camera2.CameraManager;
+ import android.hardware.camera2.CaptureFailure;
+ import android.hardware.camera2.CaptureRequest;
++import android.hardware.camera2.CaptureResult;
++import android.hardware.camera2.TotalCaptureResult;
+ import android.hardware.camera2.params.OutputConfiguration;
+ import android.hardware.camera2.params.SessionConfiguration;
+ import android.hardware.camera2.params.StreamConfigurationMap;
+@@ -66,6 +68,9 @@ public class CameraCapture extends SurfaceCapture {
+     private final Orientation captureOrientation;
+     private final float angle;
+     private final boolean initialTorch;
++    // White balance: "auto", "lock" (automatic until it settles, then locked) or a fixed preset; focus: "continuous" or "lock"
++    private final String awb;
++    private final String af;
+     private float zoom;
+ 
+     private VideoConstraints videoConstraints;
+@@ -89,6 +94,13 @@ public class CameraCapture extends SurfaceCapture {
+     private boolean started;
+     private CaptureRequest.Builder requestBuilder;
+     private CameraCaptureSession currentSession;
++    private long sessionStartNanos;
++    private boolean awbLocked;
++    private boolean afLocked;
++
++    private static final long LOCK_MIN_NANOS = 1_500_000_000L; // let the 3A start before trusting "converged"
++    private static final long AWB_LOCK_TIMEOUT_NANOS = 8_000_000_000L;
++    private static final long AF_LOCK_TIMEOUT_NANOS = 5_000_000_000L;
+ 
+     public CameraCapture(Options options) {
+         this.explicitCameraId = options.getCameraId();
+@@ -103,6 +115,73 @@ public class CameraCapture extends SurfaceCapture {
+         this.angle = options.getAngle();
+         this.initialTorch = options.getCameraTorch();
+         this.zoom = options.getCameraZoom();
++        this.awb = options.getCameraAwb();
++        this.af = options.getCameraAf();
++    }
++
++    public static boolean isValidAwb(String value) {
++        return "auto".equals(value) || "lock".equals(value) || awbPreset(value) != null;
++    }
++
++    private static Integer awbPreset(String value) {
++        switch (value) {
++            case "daylight":
++                return CaptureRequest.CONTROL_AWB_MODE_DAYLIGHT;
++            case "cloudy":
++                return CaptureRequest.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT;
++            case "shade":
++                return CaptureRequest.CONTROL_AWB_MODE_SHADE;
++            case "twilight":
++                return CaptureRequest.CONTROL_AWB_MODE_TWILIGHT;
++            case "fluorescent":
++                return CaptureRequest.CONTROL_AWB_MODE_FLUORESCENT;
++            case "warm-fluorescent":
++                return CaptureRequest.CONTROL_AWB_MODE_WARM_FLUORESCENT;
++            case "incandescent":
++                return CaptureRequest.CONTROL_AWB_MODE_INCANDESCENT;
++            default:
++                return null;
++        }
++    }
++
++    /** Called for every completed frame on the camera thread: locks white balance and focus once they have settled. */
++    private void checkLocks(CameraCaptureSession session, TotalCaptureResult result) {
++        boolean wantAwb = "lock".equals(awb) && !awbLocked;
++        boolean wantAf = "lock".equals(af) && !afLocked;
++        if ((!wantAwb && !wantAf) || session != currentSession || requestBuilder == null || highSpeed) {
++            return;
++        }
++        long elapsed = System.nanoTime() - sessionStartNanos;
++        if (elapsed < LOCK_MIN_NANOS) {
++            return;
++        }
++        try {
++            if (wantAwb) {
++                Integer state = result.get(CaptureResult.CONTROL_AWB_STATE);
++                boolean converged = state != null && state == CaptureResult.CONTROL_AWB_STATE_CONVERGED;
++                if (converged || elapsed > AWB_LOCK_TIMEOUT_NANOS) {
++                    awbLocked = true;
++                    Ln.i("Lock camera white balance (" + (converged ? "converged" : "timeout") + ")");
++                    requestBuilder.set(CaptureRequest.CONTROL_AWB_LOCK, true);
++                    setRepeatingRequest(session, requestBuilder.build());
++                }
++            }
++            if (wantAf) {
++                Integer state = result.get(CaptureResult.CONTROL_AF_STATE);
++                boolean focused = state != null && (state == CaptureResult.CONTROL_AF_STATE_PASSIVE_FOCUSED
++                        || state == CaptureResult.CONTROL_AF_STATE_FOCUSED_LOCKED);
++                if (focused || elapsed > AF_LOCK_TIMEOUT_NANOS) {
++                    afLocked = true;
++                    Ln.i("Lock camera focus (" + (focused ? "focused" : "timeout") + ")");
++                    // In a continuous AF mode, a trigger locks the lens where it is until the trigger is cancelled
++                    requestBuilder.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_START);
++                    session.capture(requestBuilder.build(), null, cameraHandler);
++                    requestBuilder.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_IDLE);
++                }
++            }
++        } catch (CameraAccessException | IllegalStateException e) {
++            Ln.w("Could not lock the camera white balance or focus", e);
++        }
+     }
+ 
+     @Override
+@@ -326,10 +405,18 @@ public class CameraCapture extends SurfaceCapture {
+                         Ln.i("Set camera zoom: " + zoom);
+                         requestBuilder.set(CaptureRequest.CONTROL_ZOOM_RATIO, zoom);
+                     }
++                    Integer awbMode = awbPreset(awb);
++                    if (awbMode != null) {
++                        Ln.i("Set camera white balance: " + awb);
++                        requestBuilder.set(CaptureRequest.CONTROL_AWB_MODE, awbMode);
++                    }
+ 
++                    awbLocked = false;
++                    afLocked = false;
++                    sessionStartNanos = System.nanoTime();
++                    currentSession = session;
+                     CaptureRequest request = requestBuilder.build();
+                     setRepeatingRequest(session, request);
+-                    currentSession = session;
+                 } catch (CameraAccessException e) {
+                     Ln.e("Camera error", e);
+                     disconnected.set(true);
+@@ -457,6 +544,11 @@ public class CameraCapture extends SurfaceCapture {
+                 // Called for each frame captured, do nothing
+             }
+ 
++            @Override
++            public void onCaptureCompleted(CameraCaptureSession session, CaptureRequest request, TotalCaptureResult result) {
++                checkLocks(session, result);
++            }
++
+             @Override
+             public void onCaptureFailed(CameraCaptureSession session, CaptureRequest request, CaptureFailure failure) {
+                 Ln.w("Camera capture failed: frame " + failure.getFrameNumber());
