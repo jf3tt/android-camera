@@ -1,0 +1,99 @@
+name: Release
+
+# Builds the self-contained x64 zip on a GitHub-hosted Windows runner (WinUI and the MSVC camera source
+# cannot be built elsewhere) and publishes it as a GitHub Release for the pushed v* tag.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to (re)build and release, e.g. v0.2.0
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  release:
+    name: Build and release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Version from tag
+        id: version
+        shell: pwsh
+        run: |
+          if ($env:TAG -notmatch '^v(\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?)$') { throw "Tag $env:TAG is not vX.Y.Z" }
+          "version=$($Matches[1])" >> $env:GITHUB_OUTPUT
+
+      - name: Fetch scrcpy
+        shell: pwsh
+        run: ./scripts/fetch-scrcpy.ps1
+
+      - name: Restore
+        run: dotnet restore AndroidCamera.sln
+
+      # Also builds the C++ Media Foundation camera source (scripts/build-virtual-camera.ps1).
+      - name: Build
+        run: dotnet build AndroidCamera.sln -c Release --no-restore -p:Version=${{ steps.version.outputs.version }}
+
+      - name: Test
+        run: dotnet test AndroidCamera.sln -c Release --no-build
+
+      # Self-contained publish plus README and third-party licences, zipped with a .sha256 file.
+      - name: Publish and zip
+        shell: powershell
+        run: ./scripts/publish.ps1 -Version ${{ steps.version.outputs.version }}
+
+      - name: Check the archive
+        shell: pwsh
+        run: |
+          $zip = "artifacts/AndroidCamera-${{ steps.version.outputs.version }}-win-x64.zip"
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $names = [IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip)).Entries.FullName
+          foreach ($f in 'AndroidCamera.exe', 'AndroidCameraSource.dll', 'install-virtual-camera.ps1', 'LICENSE-CameraSource.txt',
+                         'licenses/scrcpy-LICENSE.txt', 'licenses/softcam-LICENSE.txt', 'licenses/Font-Awesome-LICENSE.txt') {
+            if ($names -notcontains $f) { throw "$f is missing from $zip" }
+          }
+          $v = (Get-Item artifacts/publish/AndroidCamera.exe).VersionInfo.ProductVersion
+          if (-not $v.StartsWith("${{ steps.version.outputs.version }}")) { throw "AndroidCamera.exe has version $v" }
+
+      - name: Create or update the GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $zip = "artifacts/AndroidCamera-$env:VERSION-win-x64.zip"
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          $notes = "docs/release-notes/$env:TAG.md"
+          $body = if (Test-Path $notes) { Get-Content $notes -Raw } else { "Android USB Camera $env:VERSION" }
+          $fence = '```'
+          $body += "`n### SHA256`n$fence`n$hash  AndroidCamera-$env:VERSION-win-x64.zip`n$fence`n"
+          Set-Content -Path release-notes.md -Value $body -Encoding utf8NoBOM
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:TAG $zip "$zip.sha256" --clobber
+            if ($LASTEXITCODE -ne 0) { throw "gh release upload failed" }
+            gh release edit $env:TAG --title "Android USB Camera $env:VERSION" --notes-file release-notes.md
+          } else {
+            gh release create $env:TAG $zip "$zip.sha256" --verify-tag --title "Android USB Camera $env:VERSION" --notes-file release-notes.md --latest
+          }
+          if ($LASTEXITCODE -ne 0) { throw "gh release failed" }

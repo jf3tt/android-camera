@@ -2,8 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, master]
-    tags: ["v*"]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -14,76 +13,62 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+
 jobs:
-  test:
-    name: Lint and test
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-
-      # The Windows files embed scrcpy.zip, so vet for Windows needs it.
-      - name: Fetch scrcpy
-        run: scripts/fetch-scrcpy.sh
-
-      - name: Check formatting
-        run: |
-          unformatted="$(gofmt -l .)"
-          if [ -n "$unformatted" ]; then
-            echo "These files need gofmt:"
-            echo "$unformatted"
-            exit 1
-          fi
-
-      - name: Check go.mod and go.sum are tidy
-        run: |
-          go mod tidy
-          git diff --exit-code -- go.mod go.sum
-
-      - name: Vet (Linux)
-        run: go vet ./...
-
-      - name: Vet (Windows)
-        run: GOOS=windows GOARCH=amd64 go vet ./...
-
-      - name: Test
-        run: go test -race -count=1 ./...
-
   build:
-    name: Build Windows executable
-    needs: test
-    runs-on: ubuntu-latest
+    name: Build, test and publish
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-dotnet@v4
         with:
-          go-version-file: go.mod
+          global-json-file: global.json
 
+      # The build embeds the official scrcpy bundle (checksum-verified).
       - name: Fetch scrcpy
-        run: scripts/fetch-scrcpy.sh
+        shell: pwsh
+        run: ./scripts/fetch-scrcpy.ps1
+
+      - name: Restore
+        run: dotnet restore AndroidCamera.sln
 
       - name: Build
-        env:
-          GOOS: windows
-          GOARCH: amd64
-          CGO_ENABLED: "0"
+        run: dotnet build AndroidCamera.sln -c Release --no-restore
+
+      # The decoder tests that need ffmpeg or the camera filter skip themselves where those are unavailable.
+      - name: Test
+        run: dotnet test AndroidCamera.sln -c Release --no-build --logger "trx;LogFileName=test-results.trx"
+
+      - name: Publish (self-contained, x64)
+        run: dotnet publish src/AndroidCamera.App -c Release -r win-x64 -o artifacts/publish
+
+      - name: Package
+        shell: pwsh
         run: |
-          mkdir -p dist
-          go build -trimpath -ldflags "-s -w -H windowsgui" -o dist/AndroidCamera.exe .
-          cp README.md dist/
-          (cd dist && sha256sum AndroidCamera.exe > AndroidCamera.exe.sha256)
+          Copy-Item README.md artifacts/publish/
+          $hash = (Get-FileHash artifacts/publish/AndroidCamera.exe -Algorithm SHA256).Hash
+          "$hash  AndroidCamera.exe" | Set-Content artifacts/publish/AndroidCamera.exe.sha256
 
       - name: Name the artifact
         id: name
-        run: echo "artifact=AndroidCamera-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+        shell: bash
+        run: echo "artifact=AndroidCamera-win-x64-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.name.outputs.artifact }}
-          path: dist/
+          path: artifacts/publish/
           if-no-files-found: error
           retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: "**/test-results.trx"
+          if-no-files-found: ignore
+          retention-days: 7
