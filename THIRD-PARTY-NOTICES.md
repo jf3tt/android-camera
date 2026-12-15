@@ -14,12 +14,15 @@ components below; each keeps its own licence.
 | [Font Awesome Free](https://fontawesome.com) camera icon | App and installer icon | CC BY 4.0 (icons) | [assets/icons/Font-Awesome-LICENSE.txt](assets/icons/Font-Awesome-LICENSE.txt) |
 | [Windows Implementation Libraries](https://github.com/microsoft/wil) (headers, build time) | C++ camera source | MIT | NuGet package `Microsoft.Windows.ImplementationLibrary` |
 
+The [MediaPipe landscape selfie segmentation model](https://huggingface.co/onnx-community/mediapipe_selfie_segmentation_landscape/blob/c648b10/onnx/model.onnx) by Google, converted to ONNX by the ONNX Community, supplies the offline person mask. The bundled file is unmodified (SHA256 `7a0adcfdb1715d3b0ff0f61486d8a181c33f4a208343a5abfccbc6540e872d24`). It is distributed under the [Apache License 2.0](third_party/selfie-segmentation/LICENSE.txt).
+
 ## NuGet packages (included in the self-contained build)
 
 | Package | Licence |
 |---|---|
 | CommunityToolkit.Mvvm, CommunityToolkit.WinUI.Controls.SettingsControls | MIT |
 | H.NotifyIcon.WinUI | MIT |
+| Microsoft.ML.OnnxRuntime.Managed and ONNX Runtime from the Windows App SDK | [MIT](third_party/selfie-segmentation/onnxruntime-LICENSE.txt) |
 | Vortice.Direct3D11, Vortice.MediaFoundation | MIT |
 | Serilog.Extensions.Logging, Serilog.Sinks.File | Apache License 2.0 |
 | Microsoft.Extensions.DependencyInjection, Microsoft.Extensions.Logging, System.Security.Cryptography.ProtectedData, .NET runtime | MIT |
