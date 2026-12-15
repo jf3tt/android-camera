@@ -1,7 +1,7 @@
 name: Release
 
-# Builds the self-contained x64 zip on the repository's self-hosted Windows runner (WinUI and the MSVC
-# camera source need Windows with the Visual Studio C++ x64 tools and a Windows 11 SDK) and publishes it as a GitHub Release for the pushed v* tag.
+# Builds the self-contained x64 zip and the Setup.exe installer on the repository's self-hosted Windows runner (WinUI and the MSVC
+# camera source need Windows with the Visual Studio C++ x64 tools and a Windows 11 SDK) and publishes both as a GitHub Release for the pushed v* tag.
 on:
   push:
     tags: ["v*"]
@@ -84,6 +84,27 @@ jobs:
           $v = (Get-Item artifacts/publish/AndroidCamera.exe).VersionInfo.ProductVersion
           if (-not $v.StartsWith("${{ steps.version.outputs.version }}")) { throw "AndroidCamera.exe has version $v" }
 
+      # Pinned Inno Setup, checksum-verified, installed for the runner's (limited) user: no administrator rights.
+      - name: Install Inno Setup
+        id: inno
+        shell: powershell
+        run: |
+          $iscc = ./scripts/install-inno-setup.ps1 | Select-Object -Last 1
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "dir=$(Split-Path $iscc)"
+
+      # Setup.exe from the same published folder as the zip (installer/AndroidCamera.iss), plus its .sha256 file.
+      - name: Build the installer
+        shell: powershell
+        run: ./scripts/build-installer.ps1 -SkipPublish -Version ${{ steps.version.outputs.version }} -InnoSetupDir "${{ steps.inno.outputs.dir }}"
+
+      - name: Check the installer
+        shell: powershell
+        run: |
+          $setup = Get-Item "artifacts/AndroidCamera-${{ steps.version.outputs.version }}-win-x64-setup.exe"
+          if ($setup.VersionInfo.ProductVersion -ne "${{ steps.version.outputs.version }}") { throw "Setup has version $($setup.VersionInfo.ProductVersion)" }
+          $expected = (Get-Content "$($setup.FullName).sha256").Split(' ')[0]
+          if ((Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw "setup .sha256 does not match" }
+
       - name: Create or update the GitHub Release
         shell: powershell
         env:
@@ -91,19 +112,21 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           $zip = "artifacts/AndroidCamera-$env:VERSION-win-x64.zip"
-          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          $setup = "artifacts/AndroidCamera-$env:VERSION-win-x64-setup.exe"
+          $files = @($zip, "$zip.sha256", $setup, "$setup.sha256")
           $notes = "docs/release-notes/$env:TAG.md"
           $body = if (Test-Path $notes) { Get-Content $notes -Raw -Encoding UTF8 } else { "Android USB Camera $env:VERSION" }
           $fence = '```'
-          $body += "`n### SHA256`n$fence`n$hash  AndroidCamera-$env:VERSION-win-x64.zip`n$fence`n"
+          $sums = ((Get-Content "$setup.sha256"), (Get-Content "$zip.sha256")) -join "`n"
+          $body += "`n### SHA256`n$fence`n$sums`n$fence`n"
           [IO.File]::WriteAllText((Join-Path (Get-Location) "release-notes.md"), $body, (New-Object Text.UTF8Encoding $false))
           # cmd hides the "release not found" stderr, which Windows PowerShell would turn into a terminating error.
           cmd /c "gh release view %TAG% >nul 2>&1"
           if ($LASTEXITCODE -eq 0) {
-            gh release upload $env:TAG $zip "$zip.sha256" --clobber
+            gh release upload $env:TAG @files --clobber
             if ($LASTEXITCODE -ne 0) { throw "gh release upload failed" }
             gh release edit $env:TAG --title "Android USB Camera $env:VERSION" --notes-file release-notes.md
           } else {
-            gh release create $env:TAG $zip "$zip.sha256" --verify-tag --title "Android USB Camera $env:VERSION" --notes-file release-notes.md --latest
+            gh release create $env:TAG @files --verify-tag --title "Android USB Camera $env:VERSION" --notes-file release-notes.md --latest
           }
           if ($LASTEXITCODE -ne 0) { throw "gh release failed" }

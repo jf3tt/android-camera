@@ -10,6 +10,30 @@ for errors, a tray icon with a native menu. The design follows
 [`docs/ui-win11-guidelines.md`](docs/ui-win11-guidelines.md).
 
 
+## Install (Windows 11 x64)
+
+Download `AndroidCamera-<version>-win-x64-setup.exe` from the
+[latest release](https://github.com/jf3tt/android-camera/releases/latest) (check it against the
+`.sha256` file next to it) and run it. Setup asks for administrator rights once (UAC), installs into
+`%ProgramFiles%\Android USB Camera` and registers the Windows 11 virtual camera, so no manual step is needed.
+The wizard is in English or Russian (from the Windows display language) and follows the light or dark theme.
+
+![Setup wizard](docs/images/installer-wizard-ru.png)
+
+- Options: a desktop shortcut and "Start with Windows" (both off by default; the Start menu shortcut is
+  always created). The app starts when Setup finishes.
+- Updating: run the newer Setup over the installed version. It closes the running app, replaces the files and
+  registers the new camera source; your settings stay.
+- Removing: *Settings → Apps → Installed apps → Android USB Camera → Uninstall*. It removes the camera
+  registration, the files, shortcuts and the autostart entry. A checkbox (off by default) also deletes your
+  settings in `%APPDATA%\AndroidCamera`.
+- Unattended: `setup.exe /VERYSILENT [/TASKS="desktopicon,autostart"]`;
+  `"%ProgramFiles%\Android USB Camera\unins000.exe" /VERYSILENT [/PURGEUSERDATA]`.
+- Requirements checked by Setup: Windows 11 (build 22000 or later), x64.
+
+The zip in the same release is the portable alternative: unpack it and register the camera by hand as described
+in [Windows 11 camera setup](#windows-11-camera-setup).
+
 ## Build (.NET 9 SDK, Windows x64)
 
 Install the Visual Studio 2022 or 2026 C++ x64 build tools and Windows SDK 10.0.22000 or later to compile the Media Foundation source DLL. The build also embeds two binaries.
@@ -27,7 +51,11 @@ dotnet publish src/AndroidCamera.App -c Release -r win-x64 -o artifacts/publish
 ```
 
 `.\scripts\publish.ps1` does the fetch, the publish and the zip `artifacts\AndroidCamera-<version>-win-x64.zip`
-(third-party licences in `licenses\`) in one step. The result is an
+(third-party licences in `licenses\`) in one step. `.\scripts\build-installer.ps1` then builds
+`artifacts\AndroidCamera-<version>-win-x64-setup.exe` and its `.sha256` from `installer\AndroidCamera.iss`
+(Inno Setup 6.7; `-SkipPublish` reuses the published folder, `-Version` overrides `Directory.Build.props`,
+`-SignToolCommand` is reserved for code signing). Without Inno Setup it runs `scripts\install-inno-setup.ps1`, which installs
+the pinned, checksum-verified Inno Setup for the current user without administrator rights. The result is an
 unpackaged, self-contained x64 folder (.NET and the Windows App SDK runtime included): copy it
 anywhere. Register the camera source once as described below, then run `AndroidCamera.exe`.
 
@@ -35,11 +63,14 @@ anywhere. Register the camera source once as described below, then run `AndroidC
 
 `.github/workflows/ci.yml` runs on pushes to main and on pull requests on the self-hosted Windows runner (labels `self-hosted, windows-acam`; it needs the Visual Studio C++ x64 tools and a Windows 11 SDK, the workflow installs the .NET SDK):
 fetch scrcpy, restore, build, test and `dotnet publish`; the published folder is uploaded as the
-artifact `AndroidCamera-win-x64-<commit>` (kept 30 days) together with a SHA-256 file.
+artifact `AndroidCamera-win-x64-<commit>` (kept 30 days) together with a SHA-256 file. It also builds a test installer
+`AndroidCamera-<version>-ci.<commit>-win-x64-setup.exe` (artifact `AndroidCamera-win-x64-<commit>-setup`).
 
 `.github/workflows/release.yml` runs when a `v*` tag is pushed (or manually for an existing tag): the same
 build and tests on that runner, then `scripts/publish.ps1 -Version <tag>` and a GitHub Release with
-`AndroidCamera-<version>-win-x64.zip`, its `.sha256` file and the notes from `docs/release-notes/<tag>.md`.
+`AndroidCamera-<version>-win-x64.zip`, `AndroidCamera-<version>-win-x64-setup.exe`, their `.sha256` files and the notes
+from `docs/release-notes/<tag>.md`. Both workflows install Inno Setup on the runner with `scripts/install-inno-setup.ps1`
+(per user, no administrator rights).
 
 `ffmpeg.exe` is not part of the artifact; see the runtime requirements. The tests that need it
 (real H.264 decoding) skip themselves without it, as the Media Foundation ones do on a machine with no decoder.
@@ -55,7 +86,8 @@ build and tests on that runner, then `scripts/publish.ps1 -Version <tag>` and a 
 
 ### Windows 11 camera setup
 
-Administrator rights are needed once, for the installer; the app itself never asks for them.
+Setup.exe does this for you; the steps below are for the portable zip or a local build.
+Administrator rights are needed once, for the registration; the app itself never asks for them.
 
 1. Open 64-bit PowerShell as administrator in the built or published app folder (it contains
    `AndroidCamera.exe`, `AndroidCameraSource.dll` and `install-virtual-camera.ps1`).
