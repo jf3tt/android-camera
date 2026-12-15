@@ -90,6 +90,9 @@
                 <ToggleSwitch IsOn="{x:Bind ViewModel.Autostart, Mode=TwoWay}" OnContent="" OffContent="" MinWidth="0" AutomationProperties.Name="Start with Windows" />
             </controls:SettingsCard>
 
+            <!-- Updates (UpdateSettingsSection, UpdateViewModel) -->
+            <local:UpdateSettingsSection />
+
             <TextBlock Text="Zoom, mirror and colors are next to the preview on the Camera page." TextWrapping="Wrap" Margin="1,16,0,0"
                        Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             <Button Content="Reset to defaults" Command="{x:Bind ViewModel.ResetCommand}" Margin="0,8,0,0"

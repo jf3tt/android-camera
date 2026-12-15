@@ -1,0 +1,38 @@
+{
+  "url": "https://api.github.com/repos/jf3tt/android-camera/releases/200000001",
+  "html_url": "https://github.com/jf3tt/android-camera/releases/tag/v0.5.0",
+  "id": 200000001,
+  "tag_name": "v0.5.0",
+  "target_commitish": "main",
+  "name": "Android USB Camera 0.5.0",
+  "draft": false,
+  "prerelease": false,
+  "created_at": "2026-12-01T10:00:00Z",
+  "published_at": "2026-12-01T10:05:00Z",
+  "author": {
+    "login": "jf3tt",
+    "id": 1,
+    "type": "User"
+  },
+  "assets": [
+    {
+      "url": "https://api.github.com/repos/jf3tt/android-camera/releases/assets/300000001",
+      "id": 300000001,
+      "name": "AndroidCamera-0.5.0-win-x64.zip",
+      "content_type": "application/zip",
+      "state": "uploaded",
+      "size": 70123456,
+      "browser_download_url": "https://github.com/jf3tt/android-camera/releases/download/v0.5.0/AndroidCamera-0.5.0-win-x64.zip"
+    },
+    {
+      "url": "https://api.github.com/repos/jf3tt/android-camera/releases/assets/300000002",
+      "id": 300000002,
+      "name": "AndroidCamera-0.5.0-win-x64-setup.exe",
+      "content_type": "application/x-msdownload",
+      "state": "uploaded",
+      "size": 1024,
+      "browser_download_url": "https://github.com/jf3tt/android-camera/releases/download/v0.5.0/AndroidCamera-0.5.0-win-x64-setup.exe"
+    }
+  ],
+  "body": "## What's new\n- Updates"
+}
