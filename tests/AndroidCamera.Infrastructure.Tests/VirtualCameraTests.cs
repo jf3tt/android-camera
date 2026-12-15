@@ -1,5 +1,6 @@
 using System.IO.Pipes;
 using AndroidCamera.Core;
+using AndroidCamera.Core.Abstractions;
 using AndroidCamera.Infrastructure.Sinks;
 
 namespace AndroidCamera.Infrastructure.Tests;
@@ -48,6 +49,72 @@ public sealed class VirtualCameraTests
             await Task.Run(publisher.Dispose).WaitAsync(timeout.Token);
             Assert.False(publisher.IsConnected);
         }
+    }
+
+    /// <summary>
+    /// Regression for "the picture in Google Meet freezes after a stream setting changes": a restart used to close the virtual
+    /// camera (CameraClose and the frame pipe), so the Frame Server source of an application that had the camera open read a
+    /// broken pipe and stopped. Now the reader stays connected through the restart and keeps getting frames.
+    /// </summary>
+    [Fact]
+    public async Task AReaderKeepsReceivingFramesWhileTheStreamRestarts()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var factory = new PublisherFactory();
+        await using var camera = new CameraController(new PacedSource(), factory, new NoSave(), CameraTiming.Default,
+            Preferences.Defaults with { Reconnect = false }, Microsoft.Extensions.Logging.Abstractions.NullLogger<CameraController>.Instance);
+        camera.RequestStart();
+        while (camera.Status.State != StreamState.Streaming) await Task.Delay(10, timeout.Token);
+        var publisher = factory.Opened.Single();
+        using var reader = await Connect(publisher, timeout.Token);
+        var frame = new byte[Size.Width * Size.Height * 3 / 2];
+        await reader.ReadExactlyAsync(frame, timeout.Token);
+
+        await camera.UpdateAsync(p => p with { FPS = "24", Rate = 6 }); // restarts the phone stream
+        await camera.UpdateAsync(p => p with { WhiteBalance = WhiteBalanceChoice.Lock }); // this source is not live: restarts as well
+        var frames = 0;
+        var until = DateTime.UtcNow.AddSeconds(1.5);
+        while (DateTime.UtcNow < until)
+        {
+            await reader.ReadExactlyAsync(frame, timeout.Token); // a closed camera ends the pipe: EndOfStreamException
+            frames++;
+        }
+        while (camera.Status.State != StreamState.Streaming) await Task.Delay(10, timeout.Token);
+        Assert.True(frames >= 30, $"frames during the restarts: {frames}");
+        Assert.True(factory.Opened.Count == 1, "the virtual camera was recreated");
+        Assert.True(publisher.IsConnected);
+        Assert.Equal(StreamState.Streaming, camera.Status.State);
+    }
+
+    private sealed class PublisherFactory : IFrameSinkFactory
+    {
+        public List<FramePublisher> Opened { get; } = [];
+
+        public IFrameSink Open(FrameSize size)
+        {
+            var p = new FramePublisher(size);
+            lock (Opened) Opened.Add(p);
+            return p;
+        }
+    }
+
+    private sealed class PacedSource : IFrameSource
+    {
+        public async Task RunAsync(Preferences preferences, FrameOutput output, CancellationToken ct)
+        {
+            await Task.Delay(300, ct); // like starting the scrcpy server
+            var frame = new byte[output.Size.FrameBytes];
+            while (true)
+            {
+                output.Deliver(frame);
+                await Task.Delay(33, ct);
+            }
+        }
+    }
+
+    private sealed class NoSave : IPreferencesPersistence
+    {
+        public void Persist(Preferences old, Preferences next) { }
     }
 
     [Fact]
