@@ -326,6 +326,11 @@ code {
   width: 86%;
   justify-self: end;
 }
+.g-blur {
+  grid-column: 1 / -1;
+  width: 78%;
+  justify-self: center;
+}
 .g-note {
   grid-column: 1 / -1;
   margin: 0;
@@ -623,7 +628,8 @@ footer {
   }
   .g-wide,
   .g-tall,
-  .g-set {
+  .g-set,
+  .g-blur {
     grid-column: 1;
     grid-row: auto;
     width: auto;
