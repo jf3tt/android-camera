@@ -10,8 +10,10 @@ internal sealed class InlineDispatcher : IUiDispatcher
     public void Post(Action action) => action();
 }
 
-internal sealed class Harness : IAsyncDisposable, IFrameSource, IFrameSinkFactory, IFrameSink, IPreferencesPersistence, IAndroidTools
+internal sealed class Harness : IAsyncDisposable, IFrameSource, IFrameSinkFactory, IFrameSink, IPreferencesPersistence, IAndroidTools, AndroidCamera.Core.Video.IDecoderNotices
 {
+    public event Action<string>? FellBackToFFmpeg;
+    public void RaiseFallback(string reason) => FellBackToFFmpeg?.Invoke(reason);
     public readonly List<Preferences> Saved = [];
     public PhoneInfoScript Phone = new();
     public readonly CameraSession Session;
@@ -25,7 +27,7 @@ internal sealed class Harness : IAsyncDisposable, IFrameSource, IFrameSinkFactor
             prefs ?? Preferences.Defaults, NullLogger<CameraController>.Instance);
         var phone = new PhoneMonitor(this, () => true, NullLogger<PhoneMonitor>.Instance, TimeSpan.FromMilliseconds(20));
         var monitor = new MonitorService(Camera, phone, NullLogger<MonitorService>.Instance);
-        Session = new CameraSession(Camera, phone, monitor, new InlineDispatcher());
+        Session = new CameraSession(Camera, phone, monitor, new InlineDispatcher(), this);
     }
 
     public Task RunAsync(Preferences p, FrameOutput output, CancellationToken ct) => Task.Delay(Timeout.Infinite, ct);
@@ -153,6 +155,38 @@ public class SettingsViewModelTests
         await Harness.Eventually(() => h.SavedCount == 2, "save");
         Assert.Equal("", h.Camera.Current.CameraID);
         Assert.Equal("back", h.Camera.Current.Lens);
+    }
+}
+
+public class DecoderSettingTests
+{
+    [Fact]
+    public async Task DecoderChoiceAppliesAndDefaultsToAuto()
+    {
+        await using var h = new Harness();
+        using var vm = new SettingsViewModel(h.Session, TimeSpan.FromMilliseconds(10));
+        Assert.Equal(0, vm.DecoderIndex); // Automatic
+        vm.DecoderIndex = 2;
+        await Harness.Eventually(() => h.SavedCount == 1, "save");
+        Assert.Equal(AndroidCamera.Core.DecoderChoice.FFmpeg, h.Camera.Current.Decoder);
+        vm.DecoderIndex = 1;
+        await Harness.Eventually(() => h.SavedCount == 2, "save");
+        Assert.Equal(AndroidCamera.Core.DecoderChoice.MediaFoundation, h.Camera.Current.Decoder);
+        vm.DecoderIndex = -1; // a ComboBox reports -1 while its items change
+        Assert.Equal(1, vm.DecoderIndex);
+    }
+
+    [Fact]
+    public async Task FallbackShowsANonBlockingNotice()
+    {
+        await using var h = new Harness();
+        var vm = new CameraViewModel(h.Session);
+        Assert.False(vm.ShowNotice);
+        h.RaiseFallback("the GPU driver reset");
+        Assert.True(vm.ShowNotice);
+        Assert.Contains("ffmpeg", vm.NoticeText);
+        Assert.Contains("the GPU driver reset", vm.NoticeText);
+        Assert.False(vm.ShowError); // not an error state
     }
 }
 

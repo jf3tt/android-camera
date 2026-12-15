@@ -10,6 +10,7 @@ public sealed partial class SettingsPage : Page
     public SettingsViewModel ViewModel { get; } = App.Services.GetRequiredService<SettingsViewModel>();
 
     public IReadOnlyList<string> SourceLabels => SettingsViewModel.SourceLabels;
+    public IReadOnlyList<string> DecoderLabels => SettingsViewModel.DecoderLabels;
     public IReadOnlyList<string> SizeLabels => SettingsViewModel.SizeLabels;
 
     public SettingsPage() => InitializeComponent();

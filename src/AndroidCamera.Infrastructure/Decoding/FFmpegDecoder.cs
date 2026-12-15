@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using AndroidCamera.Core;
 using AndroidCamera.Core.Abstractions;
+using AndroidCamera.Core.Video;
 using AndroidCamera.Infrastructure.Processes;
 using Microsoft.Extensions.Logging;
 
@@ -38,7 +39,7 @@ public sealed class FFmpegLocator(string? runtimeDirectory, Func<string, string?
 /// <summary>Decodes with an external ffmpeg: compressed video in, raw BGR24 frames out.</summary>
 public sealed class FFmpegDecoder(FFmpegLocator locator, ILogger<FFmpegDecoder> log) : IVideoDecoder
 {
-    public void EnsureAvailable() => locator.Find();
+    public void EnsureAvailable(Preferences preferences) => locator.Find();
 
     internal static List<string> BuildArguments(DecoderInput input, Preferences p, FrameSize size)
     {
@@ -47,10 +48,11 @@ public sealed class FFmpegDecoder(FFmpegLocator locator, ILogger<FFmpegDecoder> 
             "-hide_banner", "-nostats", "-loglevel", "error", "-probesize", "32", "-analyzeduration", "0",
             "-fpsprobesize", "0", "-threads", "1", "-flags", "low_delay",
         ];
-        if (input.Stream is null) args.Add("-nostdin");
+        if (input.Stream is null && input.Packets is null) args.Add("-nostdin");
         switch (input.Kind)
         {
             case DecoderInputKind.H264Stream:
+            case DecoderInputKind.ScrcpyVideo:
                 args.AddRange(["-protocol_whitelist", "pipe", "-f", "h264", "-i", "pipe:0"]);
                 break;
             case DecoderInputKind.RtspUrl:
@@ -69,7 +71,11 @@ public sealed class FFmpegDecoder(FFmpegLocator locator, ILogger<FFmpegDecoder> 
     {
         var ffmpeg = locator.Find();
         var args = BuildArguments(input, preferences, size);
-        using var process = ProcessRunner.StartHidden(ffmpeg, args, redirectInput: input.Stream is not null);
+        // The scrcpy stream is unwrapped to plain H.264 here; the same packet reader may already have served another decoder.
+        var source = input.Stream;
+        if (input.Kind == DecoderInputKind.ScrcpyVideo)
+            source = new ScrcpyAnnexBStream(input.Packets ?? new ScrcpyPacketSource(input.Stream!), input.Replay);
+        using var process = ProcessRunner.StartHidden(ffmpeg, args, redirectInput: source is not null);
         var stderr = new TailBuffer(4096);
         process.ErrorDataReceived += (_, e) =>
         {
@@ -82,7 +88,7 @@ public sealed class FFmpegDecoder(FFmpegLocator locator, ILogger<FFmpegDecoder> 
 
         // The input is copied by our own task, so waiting for ffmpeg never depends on the network connection closing.
         Task? pump = null;
-        if (input.Stream is { } source)
+        if (source is not null)
         {
             pump = Task.Run(async () =>
             {

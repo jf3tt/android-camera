@@ -43,6 +43,8 @@
                         <Button Content="Try again" Command="{x:Bind ViewModel.ToggleCommand}" Visibility="{x:Bind local:Converters.VisNot(ViewModel.IsRunning), Mode=OneWay}" />
                     </InfoBar.ActionButton>
                 </InfoBar>
+                <InfoBar Severity="Informational" IsOpen="{x:Bind ViewModel.ShowNotice, Mode=TwoWay}" IsClosable="True"
+                         Title="Decoder switched" Message="{x:Bind ViewModel.NoticeText, Mode=OneWay}" />
                 <InfoBar Severity="Warning" IsOpen="{x:Bind ViewModel.ShowWarning, Mode=OneWay}" IsClosable="False"
                          Title="{x:Bind ViewModel.MessageTitle, Mode=OneWay}" Message="{x:Bind ViewModel.Message, Mode=OneWay}" />
             </StackPanel>

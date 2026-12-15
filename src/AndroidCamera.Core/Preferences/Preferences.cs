@@ -2,6 +2,17 @@ using System.Globalization;
 
 namespace AndroidCamera.Core;
 
+/// <summary>Which decoder turns the Android H.264 stream into frames. (The iPhone path always uses ffmpeg.)</summary>
+public static class DecoderChoice
+{
+    /// <summary>Media Foundation (hardware where available); ffmpeg if it fails.</summary>
+    public const string Auto = "auto";
+    public const string MediaFoundation = "mediafoundation";
+    public const string FFmpeg = "ffmpeg";
+
+    public static bool IsValid(string value) => value is Auto or MediaFoundation or FFmpeg;
+}
+
 public static class Sources
 {
     public const string Android = "android";
@@ -23,6 +34,8 @@ public sealed record Preferences
     /// <summary>A specific phone camera; empty picks one by <see cref="Lens"/>.</summary>
     public string CameraID { get; init; } = "";
     public int Rate { get; init; } = 8;
+    /// <summary>One of <see cref="DecoderChoice"/>; only the Android source uses it.</summary>
+    public string Decoder { get; init; } = DecoderChoice.Auto;
     public int Zoom { get; init; } = 100;
     public int Light { get; init; }
     public int Contrast { get; init; } = 100;
@@ -58,7 +71,7 @@ public sealed record Preferences
                 return false;
         }
         if (!FrameSize.TryParse(Size, out _)) return false;
-        if (!IsValidCameraId(CameraID)) return false;
+        if (!IsValidCameraId(CameraID) || !DecoderChoice.IsValid(Decoder)) return false;
         return (Lens is "front" or "back") &&
                (FPS is "15" or "24" or "30") &&
                Between(Rate, 2, 16) && Between(Zoom, 100, 300) && Between(Light, -50, 50) &&

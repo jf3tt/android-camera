@@ -1,4 +1,5 @@
 using AndroidCamera.Core;
+using AndroidCamera.Core.Video;
 
 namespace AndroidCamera.ViewModels;
 
@@ -19,9 +20,12 @@ public sealed class CameraSession : IAsyncDisposable
     private readonly MonitorService _monitor;
     private readonly IUiDispatcher _ui;
     private int _pictureInFlight;
+    private readonly IDecoderNotices _notices;
 
-    public CameraSession(CameraController camera, PhoneMonitor phone, MonitorService monitor, IUiDispatcher ui)
+    public CameraSession(CameraController camera, PhoneMonitor phone, MonitorService monitor, IUiDispatcher ui, IDecoderNotices notices)
     {
+        _notices = notices;
+        notices.FellBackToFFmpeg += OnFellBack;
         _camera = camera;
         _phone = phone;
         _monitor = monitor;
@@ -55,6 +59,11 @@ public sealed class CameraSession : IAsyncDisposable
         remove => _phone.BecameHot -= value;
     }
 
+    /// <summary>Raised on the UI thread when Auto mode switched from Media Foundation to ffmpeg; the text says why.</summary>
+    public event Action<string>? DecoderFellBack;
+
+    private void OnFellBack(string reason) => _ui.Post(() => DecoderFellBack?.Invoke(reason));
+
     public void Begin()
     {
         _phone.Start();
@@ -87,6 +96,7 @@ public sealed class CameraSession : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        _notices.FellBackToFFmpeg -= OnFellBack;
         _monitor.Updated -= OnMonitorUpdated;
         await _monitor.DisposeAsync().ConfigureAwait(false); // stops pushing before the UI goes away
         await _phone.DisposeAsync().ConfigureAwait(false);

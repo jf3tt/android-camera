@@ -54,7 +54,7 @@ public sealed class AndroidSource(AdbClient adb, ScrcpyLocation scrcpy, IVideoDe
             "shell", $"CLASSPATH={jar}", "app_process", "/", "com.genymobile.scrcpy.Server", ScrcpyLocation.Version,
             $"scid={id}", "tunnel_forward=true", "video_source=camera", CameraArg(p), $"camera_size={p.Size}",
             $"camera_fps={p.FPS}", $"video_bit_rate={p.Rate * 1_000_000}",
-            "audio=false", "control=false", "raw_stream=true", "send_dummy_byte=true", "cleanup=false",
+            "audio=false", "control=false", "send_device_meta=false", "send_dummy_byte=true", "cleanup=false",
         ];
         using var server = adb.StartAdb(serverArgs);
         var serverLog = new TailBuffer(4096);
@@ -85,7 +85,7 @@ public sealed class AndroidSource(AdbClient adb, ScrcpyLocation scrcpy, IVideoDe
             {
                 var stream = client.GetStream();
                 using var closeOnCancel = ct.Register(() => client.Dispose());
-                await decoder.DecodeAsync(new DecoderInput(DecoderInputKind.H264Stream, output.Counted(stream)),
+                await decoder.DecodeAsync(new DecoderInput(DecoderInputKind.ScrcpyVideo, output.Counted(stream)),
                     p, output.Size, output, CameraError.AndroidStream, ct).ConfigureAwait(false);
             }
         }

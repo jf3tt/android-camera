@@ -55,6 +55,11 @@
                 <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE9D9;" /></controls:SettingsCard.HeaderIcon>
                 <Slider Width="240" Minimum="2" Maximum="16" StepFrequency="1" SmallChange="1" Value="{x:Bind ViewModel.Rate, Mode=TwoWay}" AutomationProperties.Name="Bitrate" />
             </controls:SettingsCard>
+            <controls:SettingsCard Header="Decoder" Description="Media Foundation uses the graphics card where it can; ffmpeg is needed only if it fails. iPhone streams always use ffmpeg."
+                                   Visibility="{x:Bind local:Converters.Vis(ViewModel.IsAndroid), Mode=OneWay}">
+                <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE950;" /></controls:SettingsCard.HeaderIcon>
+                <ComboBox MinWidth="260" ItemsSource="{x:Bind DecoderLabels}" SelectedIndex="{x:Bind ViewModel.DecoderIndex, Mode=TwoWay}" AutomationProperties.Name="Decoder" />
+            </controls:SettingsCard>
             <controls:SettingsCard Header="Reconnect automatically" Description="Retry when the cable or the phone app drops the stream">
                 <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE72C;" /></controls:SettingsCard.HeaderIcon>
                 <ToggleSwitch IsOn="{x:Bind ViewModel.Reconnect, Mode=TwoWay}" OnContent="" OffContent="" MinWidth="0" AutomationProperties.Name="Reconnect automatically" />

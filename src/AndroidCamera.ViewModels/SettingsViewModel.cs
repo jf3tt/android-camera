@@ -28,6 +28,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public static readonly IReadOnlyList<string> FpsLabels = ["15 fps", "24 fps", "30 fps"];
     private static readonly string[] FpsKeys = ["15", "24", "30"];
 
+    public static readonly IReadOnlyList<string> DecoderLabels = ["Automatic (Media Foundation, ffmpeg as fallback)", "Media Foundation (hardware)", "ffmpeg"];
+    private static readonly string[] DecoderKeys = [DecoderChoice.Auto, DecoderChoice.MediaFoundation, DecoderChoice.FFmpeg];
+
     private readonly CameraSession _session;
     private readonly TimeSpan _delay;
     private Preferences _model;
@@ -99,6 +102,16 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         {
             if (value < 0 || value >= FpsKeys.Length) return;
             Change(nameof(FpsIndex), p => p with { FPS = FpsKeys[value] }, nameof(CameraHelp), nameof(CameraHelpWarning));
+        }
+    }
+
+    public int DecoderIndex
+    {
+        get => Math.Max(0, Array.IndexOf(DecoderKeys, _model.Decoder));
+        set
+        {
+            if (value < 0 || value >= DecoderKeys.Length) return;
+            Change(nameof(DecoderIndex), p => p with { Decoder = DecoderKeys[value] });
         }
     }
 
