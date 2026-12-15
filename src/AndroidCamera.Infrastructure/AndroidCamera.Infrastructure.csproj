@@ -14,7 +14,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="AndroidCamera.Infrastructure.Tests" />
   </ItemGroup>
-  <!-- Bundled binaries: the DirectShow filter (committed) and the official scrcpy build (downloaded by scripts/fetch-scrcpy.*). -->
+  <!-- Bundled binaries: the DirectShow filter (committed) and the official scrcpy build (downloaded by scripts/fetch-scrcpy.ps1). -->
   <PropertyGroup>
     <ScrcpyZip>$(MSBuildThisFileDirectory)..\..\scrcpy.zip</ScrcpyZip>
     <SoftcamDll>$(MSBuildThisFileDirectory)..\..\third_party\softcam\AndroidUSB.dll</SoftcamDll>

@@ -8,8 +8,6 @@ namespace AndroidCamera.Infrastructure.Android;
 /// <summary>adb and scrcpy from the extracted bundle. Always targets the single USB device (<c>-d</c>).</summary>
 public sealed class AdbClient(ScrcpyLocation scrcpy, ILogger<AdbClient> log) : IAndroidTools
 {
-    public string AdbPath => scrcpy.Adb;
-
     /// <summary>Runs <c>adb -d args</c> and returns its trimmed combined output; throws <see cref="AdbException"/> on failure.</summary>
     public async Task<string> RunAdbAsync(CancellationToken ct, params string[] args)
     {

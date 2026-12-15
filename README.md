@@ -40,7 +40,7 @@ Install the Visual Studio 2022 or 2026 C++ x64 build tools and Windows SDK 10.0.
 
 | File             | Where it comes from                                     |
 |------------------|---------------------------------------------------------|
-| `scrcpy.zip`     | the official `scrcpy-win64-v5.0.1.zip`; not committed, downloaded and checksum-verified by `scripts/fetch-scrcpy.ps1` (or `scripts/fetch-scrcpy.sh`) |
+| `scrcpy.zip`     | the official `scrcpy-win64-v5.0.1.zip`; not committed, downloaded and checksum-verified by `scripts/fetch-scrcpy.ps1` |
 | `AndroidUSB.dll` | committed in `third_party/softcam/`: [softcam](https://github.com/tshino/softcam) at `fa38d892bd931b761588f9b7641ba49f006953f0` with `third_party/softcam/softcam.patch`, target `softcam`, Release x64 (licence in `third_party/softcam/LICENSE.txt`) |
 
 ```
@@ -77,7 +77,8 @@ from `docs/release-notes/<tag>.md`. Both workflows install Inno Setup on the run
 
 ## Runtime requirements
 
-- Windows 10 1809 or newer (Windows 11 recommended: Mica and the rounded controls need it).
+- Windows 11 x64 (build 22000 or later) for Setup.exe and the Windows 11 virtual camera. The portable zip also
+  runs on Windows 10 1809 or newer x64, with the softcam DirectShow camera (Mica and the rounded controls need Windows 11).
 - `ffmpeg.exe`, only for an iPhone and as the fallback decoder (Settings → Decoder). The Android
   path works without it. It is looked up in `%ANDROIDCAMERA_FFMPEG%`, next to `AndroidCamera.exe`,
   inside the bundle, then on `PATH`.
@@ -177,13 +178,13 @@ and a small plist codec), parsers for scrcpy and `dumpsys` output, `PhoneMonitor
 The core talks to the outside world only through small interfaces, so the pieces behind them can be
 replaced:
 
-| Interface | Today | Planned |
-|---|---|---|
-| `IVideoDecoder` (compressed video in, BGR24 frames out, picture settings applied) | `AdaptiveVideoDecoder` → `MediaFoundationDecoder` (Android) or `FFmpegDecoder` (iPhone, fallback) | |
-| `IFrameSinkFactory` / `IFrameSink` (the virtual camera) | `WindowsCameraSinkFactory`: Media Foundation on Windows 11 for Android, softcam for Windows 10 and iPhone | |
-| `IFrameSource` | `DeviceSource` → `AndroidSource` (adb + scrcpy server) or `IPhoneSource` (MJPEG/RTSP, optionally through `UsbMuxTunnel`) | |
-| `IPreferencesPersistence`, `IPreferencesStore`, `ICredentialProtector` | settings file + autostart entry, DPAPI | |
-| `IAndroidTools` (adb, scrcpy listings) | `AdbClient` | |
+| Interface | Implementation |
+|---|---|
+| `IVideoDecoder` (compressed video in, BGR24 frames out, picture settings applied) | `AdaptiveVideoDecoder` → `MediaFoundationDecoder` (Android) or `FFmpegDecoder` (iPhone, fallback) |
+| `IFrameSinkFactory` / `IFrameSink` (the virtual camera) | `WindowsCameraSinkFactory`: Media Foundation on Windows 11 for Android, softcam for Windows 10 and iPhone |
+| `IFrameSource` | `DeviceSource` → `AndroidSource` (adb + scrcpy server) or `IPhoneSource` (MJPEG/RTSP, optionally through `UsbMuxTunnel`) |
+| `IPreferencesPersistence`, `IPreferencesStore`, `ICredentialProtector` | settings file + autostart entry, DPAPI |
+| `IAndroidTools` (adb, scrcpy listings) | `AdbClient` |
 
 **Threading.** The UI thread never waits for a phone: `CameraSession` receives monitor updates on a
 background thread and posts them to the UI thread through `IUiDispatcher`; the preview is pulled at

@@ -9,6 +9,5 @@
     <Product>Android USB Camera</Product>
     <Version>0.3.0</Version>
     <NuGetAudit>false</NuGetAudit>
-    <NoWarn>$(NoWarn);NU1701</NoWarn>
   </PropertyGroup>
 </Project>

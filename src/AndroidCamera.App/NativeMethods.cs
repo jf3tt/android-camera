@@ -5,7 +5,7 @@ namespace AndroidCamera.App;
 internal static partial class NativeMethods
 {
     public const uint MB_OK = 0, MB_ICONERROR = 0x10, MB_ICONINFORMATION = 0x40;
-    public const int SW_HIDE = 0, SW_SHOW = 5, SW_RESTORE = 9;
+    public const int SW_SHOW = 5, SW_RESTORE = 9;
 
     [LibraryImport("user32.dll", EntryPoint = "MessageBoxW", StringMarshalling = StringMarshalling.Utf16)]
     public static partial int MessageBox(nint hWnd, string text, string caption, uint type);

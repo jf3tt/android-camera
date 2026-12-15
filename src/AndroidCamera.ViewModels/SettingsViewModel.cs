@@ -26,7 +26,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private static readonly string[] SourceKeys = [Sources.Android, Sources.IOSUsb, Sources.IOSWiFi];
     public static readonly IReadOnlyList<string> SizeLabels = ["1280 × 720", "1920 × 1080"];
     private static readonly string[] SizeKeys = ["1280x720", "1920x1080"];
-    public static readonly IReadOnlyList<string> FpsLabels = ["15 fps", "24 fps", "30 fps"];
     private static readonly string[] FpsKeys = ["15", "24", "30"];
 
     public static readonly IReadOnlyList<string> DecoderLabels = ["Automatic (Media Foundation, ffmpeg as fallback)", "Media Foundation (hardware)", "ffmpeg"];
