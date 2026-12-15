@@ -17,7 +17,6 @@ internal sealed unsafe class DecoderSession : IDisposable
     private static readonly Guid MfLowLatency = new("9c27891a-ed7a-40e1-88e8-b22727a024ee");
     private static readonly Guid MfSaD3d11Aware = new("206b4fc8-fcf9-4c51-afe3-9764369e33a0");
     private static readonly Guid MfSaD3d11BindFlags = new("eacf97ad-065c-4408-bee3-fdcbfd128be2");
-    private static readonly Guid MfMtYuvMatrix = new("3e23d450-2c75-4d25-a00e-b91670d12327");
     private static readonly Guid MfMtDefaultStride = new("644b4e48-1e02-4516-b0eb-c01ca9d49ac6");
     private const uint NeedMoreInput = 0xC00D6D72, StreamChange = 0xC00D6D61;
     private const int ProvidesSamples = 0x100, CanProvideSamples = 0x200;
@@ -44,12 +43,27 @@ internal sealed unsafe class DecoderSession : IDisposable
     private Nv12Converter? _cpu;
 
     private int _bufferWidth, _bufferHeight, _stride; // the decoder's output surface (aligned), not the visible picture
-    private bool _bt709;
+    private YuvColorSpace _color = YuvColorSpace.Default;
 
     public int Width { get; }
     public int Height { get; }
     public bool Hardware => _device is not null;
     public string Description { get; private set; } = "software";
+
+    /// <summary>
+    /// How the decoded YCbCr becomes RGB: taken from the stream's SPS by the caller, not from the decoder's output type, whose
+    /// colour attributes depend on when the decoder renegotiated it. Changing it reconfigures the conversion before the next picture.
+    /// </summary>
+    public YuvColorSpace ColorSpace
+    {
+        get => _color;
+        set
+        {
+            if (_color == value) return;
+            _color = value;
+            _configuredOnce = false;
+        }
+    }
 
     private DecoderSession(int width, int height, FrameSize output, ILogger log, IMFTransform mft)
     {
@@ -60,30 +74,30 @@ internal sealed unsafe class DecoderSession : IDisposable
         _mft = mft;
     }
 
-    public static DecoderSession Create(int width, int height, FrameSize output, ILogger log)
+    public static DecoderSession Create(int width, int height, FrameSize output, ILogger log, YuvColorSpace color = default)
     {
         Exception? hardwareError = null;
         try
         {
-            return Create(width, height, output, log, hardware: true);
+            return Create(width, height, output, log, hardware: true, color);
         }
         catch (Exception e) when (e is COMException or SharpGen.Runtime.SharpGenException or InvalidOperationException or NotSupportedException)
         {
             hardwareError = e;
             log.LogWarning(e, "The hardware (D3D11/DXVA) decoder could not be set up; using the software decoder");
         }
-        var session = Create(width, height, output, log, hardware: false);
+        var session = Create(width, height, output, log, hardware: false, color);
         session.Description = "software (" + hardwareError.Message.Trim() + ")";
         return session;
     }
 
-    internal static DecoderSession Create(int width, int height, FrameSize output, ILogger log, bool hardware)
+    internal static DecoderSession Create(int width, int height, FrameSize output, ILogger log, bool hardware, YuvColorSpace color = default)
     {
         using var activates = MediaFactory.MFTEnumEx(TransformCategoryGuids.VideoDecoder, 0x1 | 0x40,
             new RegisterTypeInfo { GuidMajorType = MediaTypeGuids.Video, GuidSubtype = VideoFormatGuids.H264 }, null);
         var activate = activates.First();
         var mft = activate.ActivateObject<IMFTransform>();
-        var session = new DecoderSession(width, height, output, log, mft);
+        var session = new DecoderSession(width, height, output, log, mft) { ColorSpace = color };
         try
         {
             session.Initialize(hardware);
@@ -133,7 +147,7 @@ internal sealed unsafe class DecoderSession : IDisposable
         _mft.ProcessMessage(TMessageType.MessageNotifyStartOfStream, UIntPtr.Zero);
     }
 
-    /// <summary>Picks the decoder's NV12 output and learns its surface size, stride and colour matrix.</summary>
+    /// <summary>Picks the decoder's NV12 output and learns its surface size and stride.</summary>
     private void SelectOutputType()
     {
         for (var i = 0; ; i++)
@@ -148,7 +162,6 @@ internal sealed unsafe class DecoderSession : IDisposable
             _bufferHeight = (int)h;
             _stride = (int)MediaFactory.MFGetAttributeUInt32(type, MfMtDefaultStride, (uint)w);
             if (_stride <= 0) _stride = _bufferWidth;
-            _bt709 = MediaFactory.MFGetAttributeUInt32(type, MfMtYuvMatrix, 0) == (uint)VideoTransferMatrix.Bt709;
             type.Dispose();
             foreach (var view in _inputViews.Values) view.Dispose();
             _inputViews.Clear();
@@ -253,7 +266,7 @@ internal sealed unsafe class DecoderSession : IDisposable
             var ySize = _stride * _bufferHeight;
             var luma = span[..ySize].ToArray();
             var chroma = span[ySize..].ToArray();
-            _cpu.Convert(luma, _stride, chroma, _stride, Width, Height, settings, _bt709, frame);
+            _cpu.Convert(luma, _stride, chroma, _stride, Width, Height, settings, _color, frame);
         }
         finally
         {
@@ -375,8 +388,9 @@ internal sealed unsafe class DecoderSession : IDisposable
         vc.VideoProcessorSetStreamDestRect(vp, 0, true, new RawRect(dest.X, dest.Y, dest.X + dest.Width, dest.Y + dest.Height));
         vc.VideoProcessorSetOutputTargetRect(vp, true, new RawRect(0, 0, _out.Width, _out.Height));
         vc.VideoProcessorSetOutputBackgroundColor(vp, false, new VideoColor());
-        // BT.601 limited range in, full range RGB out: what ffmpeg does for an untagged stream.
-        var input = new VideoProcessorColorSpace { Usage = 0, RGB_Range = 0, YCbCr_Matrix = _bt709 ? 1u : 0u, YCbCr_xvYCC = 0, Nominal_Range = 1 };
+        // The stream's colour space in (BT.601 limited range when it says nothing, like ffmpeg), full range RGB out.
+        // Nominal_Range: 1 is 16-235, 2 is 0-255.
+        var input = new VideoProcessorColorSpace { Usage = 0, RGB_Range = 0, YCbCr_Matrix = _color.Bt709 ? 1u : 0u, YCbCr_xvYCC = 0, Nominal_Range = _color.FullRange ? 2u : 1u };
         var outputCs = new VideoProcessorColorSpace { Usage = 0, RGB_Range = 0, YCbCr_Matrix = 0, YCbCr_xvYCC = 0, Nominal_Range = 2 };
         vc.VideoProcessorSetStreamColorSpace(vp, 0, input);
         vc.VideoProcessorSetOutputColorSpace(vp, outputCs);

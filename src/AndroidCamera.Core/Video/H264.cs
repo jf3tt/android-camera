@@ -85,6 +85,9 @@ public static class H264
 /// <summary>What a sequence parameter set says about the picture.</summary>
 public readonly record struct SpsInfo(int Width, int Height, int ProfileIdc, int LevelIdc, int MaxNumReorderFrames)
 {
+    /// <summary>The colour space the VUI announces, or <see cref="YuvColorSpace.Default"/> when it says nothing.</summary>
+    public YuvColorSpace Color { get; init; } = YuvColorSpace.Default;
+
     /// <param name="nal">The SPS NAL unit including its header byte.</param>
     public static bool TryParse(ReadOnlySpan<byte> nal, out SpsInfo info)
     {
@@ -139,12 +142,38 @@ public readonly record struct SpsInfo(int Width, int Height, int ProfileIdc, int
             var cropUnitY = (chroma == 1 ? 2 : 1) * (frameMbsOnly ? 1 : 2);
             var width = wMbs * 16 - cropUnitX * (cl + cr);
             var height = (frameMbsOnly ? 1 : 2) * hMapUnits * 16 - cropUnitY * (ct + cb);
-            info = new SpsInfo(width, height, profile, level, 0);
+            info = new SpsInfo(width, height, profile, level, 0) { Color = ReadVuiColor(ref r) };
             return width > 0 && height > 0;
         }
         catch (InvalidDataException)
         {
             return false;
+        }
+    }
+
+    /// <summary>The start of the VUI, up to the colour description (H.264 E.1.1). A VUI cut short still gives the size.</summary>
+    private static YuvColorSpace ReadVuiColor(ref BitReader r)
+    {
+        try
+        {
+            if (r.ReadBits(1) == 0) return YuvColorSpace.Default; // vui_parameters_present_flag
+            if (r.ReadBits(1) == 1 && r.ReadBits(8) == 255) r.ReadBits(32); // aspect_ratio_idc, Extended_SAR: sar_width, sar_height
+            if (r.ReadBits(1) == 1) r.ReadBits(1); // overscan_appropriate_flag
+            if (r.ReadBits(1) == 0) return YuvColorSpace.Default; // video_signal_type_present_flag
+            r.ReadBits(3); // video_format
+            var fullRange = r.ReadBits(1) == 1;
+            int? matrix = null;
+            if (r.ReadBits(1) == 1) // colour_description_present_flag
+            {
+                r.ReadBits(8); // colour_primaries
+                r.ReadBits(8); // transfer_characteristics
+                matrix = (int)r.ReadBits(8);
+            }
+            return YuvColorSpace.FromVui(matrix, fullRange);
+        }
+        catch (InvalidDataException)
+        {
+            return YuvColorSpace.Default;
         }
     }
 
