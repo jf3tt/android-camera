@@ -4,61 +4,61 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Android USB Camera: use an Android phone as a Windows webcam</title>
-<meta name="description" content="Android USB Camera turns an Android phone into a Windows webcam over a USB cable (adb, scrcpy-server, H.264) and shows up as the virtual camera &quot;Android USB Camera&quot; in Zoom, Teams and OBS. No release yet: build it from source.">
+<title>Android USB Camera: a phone as a Windows 11 webcam</title>
+<meta name="description" content="Android USB Camera turns an Android phone (over USB) or an iPhone into a Windows 11 webcam. It appears as a system virtual camera in Zoom, Teams, Meet, OBS and the Windows Camera app. Free and open source, MIT licence.">
 <meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f1f3f4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1c1d1f" media="(prefers-color-scheme: dark)">
 <link rel="canonical" href="https://jf3tt.github.io/android-camera/">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Android USB Camera: an Android phone as a Windows webcam">
-<meta property="og:description" content="Phone camera over USB, decoded on Windows, exposed as a virtual camera for Zoom, Teams, OBS and any other 64-bit app. Build from source; no releases yet.">
+<meta property="og:site_name" content="Android USB Camera">
+<meta property="og:title" content="Android USB Camera: a phone as a Windows 11 webcam">
+<meta property="og:description" content="Plug in an Android phone, start the app, and pick &quot;Android USB Camera&quot; in any call app. A system virtual camera for Windows 11, decoded on the GPU. Free, MIT licence.">
 <meta property="og:url" content="https://jf3tt.github.io/android-camera/">
 <meta property="og:image" content="https://jf3tt.github.io/android-camera/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="A line from a phone through the app and a virtual camera to a call app, each segment labelled with what it carries.">
+<meta property="og:image:alt" content="The Android USB Camera window showing a live preview from a phone, with the Picture panel open. The person in the preview is AI-generated.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="fonts/archivo-wdth.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
+<script src="latest.js" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 
 <header class="wrap top">
-  <a class="mark" href="#top" id="top">Android USB Camera</a>
+  <a class="mark" href="./">Android USB Camera</a>
   <nav aria-label="Sections">
     <a href="#how">How it works</a>
-    <a href="#settings">Settings</a>
-    <a href="#status">Status</a>
-    <a href="#get">Get it</a>
-    <a href="#faq">FAQ</a>
+    <a href="#install">Install</a>
+    <a href="#help">Help</a>
+    <a href="https://github.com/jf3tt/android-camera">GitHub</a>
   </nav>
 </header>
 
 <main id="main">
   <div class="wrap hero">
-    <div>
-      <h1>An Android phone as a Windows webcam, over a USB cable.</h1>
-      <p class="lede">Plug the phone in, start the app, and pick “Android USB Camera” in Zoom, Teams, OBS or any other 64-bit program.</p>
-      <div class="actions">
-        <a class="btn" href="#get">Build it from source</a>
-        <a class="btn alt" href="https://github.com/jf3tt/android-camera">Repository on GitHub</a>
+    <div class="hero-text">
+      <h1>Your phone’s camera, as a Windows&nbsp;11 webcam.</h1>
+      <p class="lede">Plug an Android phone in over USB, press Start, and choose “Android USB Camera” in Zoom, Teams, Meet, OBS or the Windows Camera app. An iPhone works too, over Wi-Fi or USB.</p>
+
+      <div class="slip" aria-labelledby="slip-h">
+        <p class="slip-head" id="slip-h"><span>Latest release</span> <strong data-rel="version">0.4.0</strong> <span class="slip-date" data-rel="date">15 December 2026</span></p>
+        <div class="actions">
+          <a class="btn" data-rel="setup" href="https://github.com/jf3tt/android-camera/releases/download/v0.4.0/AndroidCamera-0.4.0-win-x64-setup.exe">Download Setup.exe <span class="btn-size" data-rel="size">56 MB</span></a>
+          <a class="btn alt" data-rel="page" href="https://github.com/jf3tt/android-camera/releases/latest">Release notes and zip</a>
+        </div>
+        <p class="slip-file"><code data-rel="file">AndroidCamera-0.4.0-win-x64-setup.exe</code> · Windows&nbsp;11 x64 · <a data-rel="sha" href="https://github.com/jf3tt/android-camera/releases/download/v0.4.0/AndroidCamera-0.4.0-win-x64-setup.exe.sha256">SHA-256</a></p>
       </div>
-      <p class="honest"><span class="tag wip">In progress</span> Nothing has been released so far. A native Windows 11 rewrite (C#, WinUI 3) is being finished on a branch, with a hardware video decoder on the way.</p>
     </div>
 
-    <figure class="shot">
-      <div class="win" role="img" aria-label="The app window with no phone connected: the title Video monitor, the state Stopped, an empty black preview that says No video signal, a Start button, and a card for the camera Android USB Camera marked Camera not open.">
-        <div class="win-title"><i></i>Android USB Camera</div>
-        <div class="win-body" aria-hidden="true">
-          <div class="win-head"><strong>Video monitor</strong><span class="win-state"><span class="dot"></span>Stopped</span></div>
-          <div class="preview">No video signal<span class="badge">720p</span></div>
-          <div class="win-run"><span class="win-btn">Start</span><span class="muted">30 fps · 8 Mbps</span></div>
-          <div class="win-card"><div><b>Android USB Camera</b><span>Choose this camera in Meet, Zoom, Teams or any other app</span></div><em>Camera not open</em></div>
-          <div class="win-card"><div><b>Not connected</b><span>Phone</span></div></div>
-        </div>
-      </div>
-      <figcaption>The app window, redrawn from its layout and strings. No phone is connected, so the preview is empty: this site shows no camera footage.</figcaption>
+    <figure class="shot hero-shot">
+      <img src="img/app-main.png" width="1136" height="793" alt="The Android USB Camera window: a live 720p preview at 30 fps from a Redmi phone on Android 16, the camera marked In use, and the Picture panel with zoom, mirror, brightness, contrast and saturation." fetchpriority="high">
+      <figcaption>The app streaming from a phone, Picture panel open. <span class="ai-note">The person is not real: the picture was generated by AI and fed through the app’s demo mode.</span></figcaption>
     </figure>
   </div>
 
@@ -66,30 +66,51 @@
     <div class="wrap">
       <div class="sec-head">
         <h2 id="how-h">From the phone to the call</h2>
-        <p>The phone sends its camera, not its screen. Each segment of the line below is labelled with what travels through it.</p>
+        <p>The phone sends its camera, not its screen. Each segment of the line is labelled with what travels through it.</p>
       </div>
       <ol class="path">
         <li>
           <span class="flow">H.264 video over the USB cable</span>
           <h3>Phone</h3>
-          <p>The app pushes scrcpy-server to the phone with adb. The server opens the camera you chose and encodes it at the size, frame rate and bitrate you set.</p>
+          <p>The app starts a scrcpy server on the phone through adb. It opens the camera you chose and encodes it at the size, frame rate and bitrate you set.</p>
         </li>
         <li>
-          <span class="flow">Raw frames, one picture at a time</span>
+          <span class="flow">Finished frames, 720p or 1080p</span>
           <h3>App on Windows</h3>
-          <p>ffmpeg decodes the stream. Zoom, mirror, brightness, contrast and saturation are applied, and the picture is letterboxed to 720p or 1080p, never stretched.</p>
+          <p>Media Foundation decodes the stream on the graphics card and applies zoom, mirror and colour there. ffmpeg steps in only if that fails.</p>
         </li>
         <li>
-          <span class="flow">A DirectShow camera device</span>
+          <span class="flow">A Windows 11 system camera</span>
           <h3>Virtual camera</h3>
-          <p>A filter named “Android USB Camera” (softcam), registered for your user only. It stays registered while the phone reconnects, so apps keep their camera.</p>
+          <p>“Android USB Camera” is a real Windows 11 virtual camera, served by the Windows camera service. It exists while the app streams and disappears when it stops.</p>
         </li>
         <li>
           <h3>Your call app</h3>
-          <p>Zoom, Teams, Meet in a browser, OBS: any 64-bit program that lists cameras. The window shows whether one of them is reading the camera right now.</p>
+          <p>Zoom, Teams, Meet in a browser, OBS, the Camera app. Several of them can read the camera at once, and the app window shows when one is.</p>
         </li>
       </ol>
-      <p class="path-note muted">An iPhone takes the same route, except that the first segment is an MJPEG or RTSP stream from a camera app on the phone, over Wi-Fi or over USB through the Apple Mobile Device service.</p>
+      <p class="path-note muted">An iPhone takes a similar route: a camera app on the phone streams MJPEG or RTSP over Wi-Fi, or over USB through the Apple Mobile Device service, and ffmpeg decodes it.</p>
+    </div>
+  </section>
+
+  <section class="gallery-sec" aria-labelledby="look-h">
+    <div class="wrap">
+      <h2 id="look-h" class="vh">Screenshots</h2>
+      <div class="gallery">
+        <figure class="shot g-wide">
+          <img src="img/windows-camera.png" width="1086" height="693" loading="lazy" alt="The Windows Camera app using Android USB Camera as its camera, with face detection around the person’s face.">
+          <figcaption>On the other side: the Windows Camera app, reading “Android USB Camera” like any built-in webcam.</figcaption>
+        </figure>
+        <figure class="shot g-tall">
+          <img src="img/app-narrow.png" width="746" height="893" loading="lazy" alt="A narrow app window in which the Picture panel slides over the preview.">
+          <figcaption>In a narrow window the Picture panel opens over the preview.</figcaption>
+        </figure>
+        <figure class="shot g-set">
+          <img src="img/app-settings.png" width="1086" height="893" loading="lazy" alt="The Settings page: device, camera, resolution, frame rate, bitrate, white balance, focus and decoder.">
+          <figcaption>Settings: device and lens, resolution, frame rate, bitrate, white balance and focus lock, decoder.</figcaption>
+        </figure>
+        <p class="g-note">The app follows the Windows light or dark theme and accent colour; these were taken in dark mode. <strong>The person in every screenshot is AI-generated</strong>, streamed through demo mode instead of a real camera.</p>
+      </div>
     </div>
   </section>
 
@@ -97,8 +118,9 @@
     <div class="wrap split">
       <div>
         <h2 id="settings-h">What you can adjust</h2>
-        <p>Settings apply while you edit them; only changes that affect the stream restart it. The window shows a live preview with frame rate, bitrate and uptime, and a phone card with model, Android version, battery and temperature.</p>
-        <p>If the phone stops sending, the app reconnects after 2, 4, 8 and then every 10 seconds. It can pause the phone camera while no application is using it, and keep running in the tray with the window closed.</p>
+        <p>Settings apply while you edit them; only changes that affect the stream restart it. Picture changes (zoom, mirror, colour) apply on the next frame without a restart.</p>
+        <p>In mixed light, a phone’s automatic white balance keeps shifting the picture between blue and yellow, and continuous autofocus can hunt. <strong>Lock after start</strong> lets the phone adapt for about two seconds, then keeps white balance or focus fixed.</p>
+        <p>If the cable drops, the app reconnects after 2, 4, 8 and then every 10 seconds. It can pause the phone camera while no application uses it, and keep running in the tray.</p>
       </div>
       <table class="tbl">
         <caption>Ranges the app accepts</caption>
@@ -107,113 +129,85 @@
           <tr><th scope="row">Frame rate</th><td class="num">15, 24 or 30 fps</td></tr>
           <tr><th scope="row">Bitrate (Android)</th><td class="num">2 to 16 Mbps, 8 by default</td></tr>
           <tr><th scope="row">Digital zoom</th><td class="num">1× to 3×</td></tr>
-          <tr><th scope="row">Brightness</th><td class="num">−50 to +50 %</td></tr>
+          <tr><th scope="row">Brightness</th><td class="num">−50 to +50</td></tr>
           <tr><th scope="row">Contrast</th><td class="num">50 to 150 %</td></tr>
           <tr><th scope="row">Saturation</th><td class="num">0 to 200 %</td></tr>
+          <tr><th scope="row">White balance</th><td>Automatic, lock after start, daylight, cloudy, incandescent, fluorescent</td></tr>
+          <tr><th scope="row">Focus</th><td>Continuous or lock after start</td></tr>
           <tr><th scope="row">Camera</th><td>Front or back lens, or any camera the phone reports</td></tr>
-          <tr><th scope="row">Also</th><td>Mirror image, pause when unused, start with Windows</td></tr>
         </tbody>
       </table>
     </div>
   </section>
 
-  <section id="status" aria-labelledby="status-h">
+  <section id="install" aria-labelledby="install-h">
     <div class="wrap">
       <div class="sec-head">
-        <h2 id="status-h">What exists today</h2>
-        <p>There are two code bases. Both do the same job; the second one is a rewrite that is not on <code>main</code> yet.</p>
-      </div>
-      <table class="tbl stack">
-        <caption class="muted" style="font-size:1rem;font-weight:500;font-stretch:100%">State of each part, as of this page</caption>
-        <thead>
-          <tr><th scope="col">Part</th><th scope="col">What it is</th><th scope="col">State</th></tr>
-        </thead>
-        <tbody>
-          <tr><th scope="row">Go app</th><td>The version on <code>main</code>. Go, window built on Microsoft Edge WebView2, ffmpeg decoding.</td><td><span class="tag done">Current</span></td></tr>
-          <tr><th scope="row">C# / WinUI 3 app</th><td>Branch <code>jf3tt/csharp-winui</code>. .NET 9, native Windows 11 interface with Mica, system theme and accent colour, tray menu, unit tests. Publishes as a self-contained folder; nothing to install.</td><td><span class="tag done">On a branch</span></td></tr>
-          <tr><th scope="row">Media Foundation decoder</th><td>Hardware video decoding to replace ffmpeg on the C# branch. The decoder sits behind an interface, so ffmpeg stays the fallback.</td><td><span class="tag wip">In progress</span></td></tr>
-          <tr><th scope="row">Windows 11 virtual camera</th><td>Moving from the DirectShow filter to the system camera API (<code>MFCreateVirtualCamera</code>).</td><td><span class="tag wip">Planned</span></td></tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <section id="get" aria-labelledby="get-h">
-    <div class="wrap">
-      <div class="sec-head">
-        <h2 id="get-h">Get it</h2>
-        <p class="no-release"><strong>There are no releases.</strong> No installer, no download button. The only way to run it today is to build it from source.</p>
+        <h2 id="install-h">Install</h2>
+        <p>One installer, about a minute. It asks for administrator rights once, to register the camera with Windows; the app itself runs as a normal user.</p>
       </div>
       <div class="split">
         <div>
-          <h3>What you need</h3>
-          <ul class="req" style="margin-top:16px">
-            <li>Windows 10 or 11, 64-bit. Only 64-bit applications can see the camera.</li>
-            <li>An Android phone with USB debugging turned on, and a data-capable USB cable. scrcpy’s camera source needs Android 12 or newer.</li>
-            <li><code>ffmpeg.exe</code>. It is not bundled; put it next to <code>AndroidCamera.exe</code>, on <code>PATH</code>, or point <code>ANDROIDCAMERA_FFMPEG</code> at it.</li>
-            <li>The Go version also needs the Microsoft Edge WebView2 Runtime (already part of Windows 11).</li>
-            <li>For an iPhone over USB: the Apple Mobile Device Service, which comes with iTunes or Apple Devices.</li>
+          <h3>You need</h3>
+          <ul class="req">
+            <li><strong>Windows 11</strong>, 64-bit (build 22000 or later). Setup checks this.</li>
+            <li>An <strong>Android phone with USB debugging</strong> turned on, and a USB cable that carries data, not only charge.</li>
+            <li>Camera privacy settings that let desktop apps use the camera.</li>
+            <li>For an iPhone: a camera app that streams MJPEG or RTSP, and for USB the Apple Mobile Device Service (iTunes or Apple Devices). iPhone streams also need <code>ffmpeg.exe</code>.</li>
           </ul>
-          <p class="muted" style="margin-top:24px">adb and scrcpy-server are embedded in the build; the build script downloads scrcpy 5.0.1 and checks its checksum.</p>
+          <p class="muted after-req">adb and the scrcpy server are bundled. Nothing else to download for Android.</p>
         </div>
         <div>
-          <h3>Build the Go version (Go 1.22 or newer)</h3>
-          <pre><code>git clone https://github.com/jf3tt/android-camera.git
-cd android-camera
-.\scripts\fetch-scrcpy.ps1
-$env:GOOS="windows"; $env:GOARCH="amd64"
-go build -trimpath -ldflags "-s -w -H windowsgui" -o AndroidCamera.exe .</code></pre>
-          <h3>Build the C# version (.NET 9 SDK)</h3>
-          <p>From the <code>jf3tt/csharp-winui</code> branch. Visual Studio is not required.</p>
-          <pre><code>.\scripts\fetch-scrcpy.ps1
-dotnet build AndroidCamera.sln -c Release
-dotnet publish src/AndroidCamera.App -c Release -r win-x64 -o artifacts/publish</code></pre>
-          <p>Run <code>AndroidCamera.exe</code>, press Start, then choose “Android USB Camera” in your call app. Both versions are described in the repository’s <code>README.md</code>.</p>
+          <h3>Steps</h3>
+          <ol class="steps">
+            <li>On the phone, turn on USB debugging: <em>Settings → About phone</em>, tap <em>Build number</em> seven times, then <em>Developer options → USB debugging</em>.</li>
+            <li>Download <a data-rel="setup" href="https://github.com/jf3tt/android-camera/releases/download/v0.4.0/AndroidCamera-0.4.0-win-x64-setup.exe">Setup.exe</a> from the latest release. To check it, compare <code>Get-FileHash .\AndroidCamera-*-setup.exe</code> with the <code>.sha256</code> file next to it.</li>
+            <li>Run Setup. It installs into Program Files, registers the virtual camera and starts the app. A desktop shortcut and “Start with Windows” are optional.</li>
+            <li>Plug the phone in and accept “Allow USB debugging?” on its screen.</li>
+            <li>Press <strong>Start</strong>, then choose “Android USB Camera” in your call app.</li>
+          </ol>
+          <p class="muted">To update, run a newer Setup over the old one; settings stay. To remove it: <em>Settings → Apps → Installed apps → Android USB Camera → Uninstall</em>. The release also has a portable zip, which runs on Windows 10 too (with an older DirectShow camera); see the README for the manual camera registration.</p>
         </div>
       </div>
     </div>
   </section>
 
-  <section id="faq" aria-labelledby="faq-h">
+  <section id="help" aria-labelledby="help-h">
     <div class="wrap">
-      <h2 id="faq-h" style="margin-bottom:40px">When something does not work</h2>
+      <h2 id="help-h" class="faq-h">When something does not work</h2>
       <div class="faq">
         <details>
           <!-- avoid-ai-design-ignore: A2 (quotes the app's own error text) -->
-          <summary>The app says “No Android phone found”</summary>
-          <p>Turn on USB debugging: open Settings, About phone, tap Build number seven times, then Developer options, USB debugging. When you plug the phone in, accept the “Allow USB debugging?” prompt on its screen. A charge-only cable will not work; use one that carries data.</p>
-        </details>
-        <details>
-          <summary>Windows asks whether to let adb through the firewall</summary>
-          <p>adb starts a small server on this PC the first time it runs. The video comes over the cable, not over the network, so the stream does not need network access. Declining access on public networks is the cautious choice.</p>
+          <summary>The app does not find the phone</summary>
+          <p>Check that USB debugging is on and that you accepted the “Allow USB debugging?” prompt on the phone. A charge-only cable will not work; try another cable or port.</p>
         </details>
         <details>
           <summary>The camera is not in my app’s list</summary>
-          <p>Start <code>AndroidCamera.exe</code> once; that registers the camera for your Windows user, with no administrator rights. Then restart the call app, because apps read the camera list when they open. Only 64-bit applications can see it; there is no 32-bit filter. If the app reports “The virtual camera is already in use by another instance”, another copy of the app is running.</p>
+          <p>The Windows 11 camera exists only while the app streams, so press Start first, then reopen the camera list or restart the call app. Also check <em>Settings → Privacy &amp; security → Camera</em>: desktop apps must be allowed to use the camera.</p>
         </details>
         <details>
-          <summary>The picture froze when I moved the phone or the cable</summary>
-          <p>The app is reconnecting (2, 4, 8, then every 10 seconds). The virtual camera stays registered meanwhile, so your call keeps the camera and shows the last picture until the stream returns.</p>
+          <summary>The colours keep shifting between blue and yellow</summary>
+          <p>That is the phone’s automatic white balance reacting to mixed light, such as a monitor and a warm lamp. In Settings, set White balance to “Lock after start” or a fixed preset. If the focus keeps hunting, set Focus to “Lock after start”.</p>
         </details>
         <details>
-          <summary>It says “Paused: no application is using the camera”</summary>
-          <p>That is the “Pause when unused” setting. After 10 seconds with no application reading the virtual camera, the phone camera is released. It starts again when an app opens the camera.</p>
+          <summary>The picture froze when I moved the cable</summary>
+          <p>The app is reconnecting. The camera stays available meanwhile and shows the last picture, and the stream resumes when adb sees the phone again. A call app that was streaming when the camera disappeared (after Stop) may switch to another camera; choose Android USB Camera again.</p>
         </details>
         <details>
-          <summary>“ffmpeg.exe not found”</summary>
-          <p>ffmpeg is not bundled. Put <code>ffmpeg.exe</code> next to <code>AndroidCamera.exe</code>, add it to <code>PATH</code>, or set <code>ANDROIDCAMERA_FFMPEG</code> to its full path.</p>
+          <summary>It says no application is using the camera, and the phone camera is off</summary>
+          <p>That is “Pause when unused”. After 10 seconds without a reader, the phone camera is released; it starts again when an app opens the camera.</p>
         </details>
         <details>
-          <summary>The phone gets hot, or the app warns about size or frame rate</summary>
-          <p>From 42 °C the app suggests a lower resolution or bitrate. The camera list comes from the phone itself, and the app warns when the chosen camera does not offer the selected size or frame rate; pick another camera or setting.</p>
+          <summary>The phone gets warm</summary>
+          <p>The phone card shows its temperature and warns from 42 °C. A lower resolution, frame rate or bitrate helps.</p>
         </details>
         <details>
           <summary>The iPhone is not found</summary>
-          <p>Connect it over USB, unlock it and tap Trust. The Apple Mobile Device Service must be installed. For the stream, open the camera app on the phone and check the stream address, username and password in the settings.</p>
+          <p>Connect it over USB, unlock it and tap Trust; the Apple Mobile Device Service must be installed. Start the streaming app on the phone and check the stream address, user name and password in Settings.</p>
         </details>
         <details>
-          <summary>How do I remove the camera?</summary>
-          <p>Run <code>AndroidCamera.exe --unregister</code>. It removes the virtual camera and the start-with-Windows entry and deletes the filter files.</p>
+          <summary>I found a bug, or a security problem</summary>
+          <p>Bugs and ideas go to <a href="https://github.com/jf3tt/android-camera/issues">GitHub issues</a>; include the Windows build, the phone model and the log from <code>%LOCALAPPDATA%\AndroidCamera</code>. Report security problems privately, as the <a href="https://github.com/jf3tt/android-camera/security/policy">security policy</a> describes.</p>
         </details>
       </div>
     </div>
@@ -227,11 +221,11 @@ dotnet publish src/AndroidCamera.App -c Release -r win-x64 -o artifacts/publish<
         <h2>Source and licence</h2>
       </div>
       <div>
-        <p>Source: <a href="https://github.com/jf3tt/android-camera">github.com/jf3tt/android-camera</a>. The repository is private for now, so the link needs access.</p>
-        <p>The project does not include a licence file, so this page grants none. The virtual camera filter is <a href="https://github.com/tshino/softcam">softcam</a> by tshino under the MIT licence (<code>third_party/softcam/LICENSE.txt</code>). scrcpy is downloaded at build time from its official release.</p>
+        <p>Free and open source under the <a href="https://github.com/jf3tt/android-camera/blob/main/LICENSE">MIT licence</a>. Source code, releases and issues: <a href="https://github.com/jf3tt/android-camera">github.com/jf3tt/android-camera</a>.</p>
+        <p>Built with <a href="https://github.com/Genymobile/scrcpy">scrcpy</a>, <a href="https://github.com/tshino/softcam">softcam</a> and Microsoft’s Windows-Camera sample; see the <a href="https://github.com/jf3tt/android-camera/blob/main/THIRD-PARTY-NOTICES.md">third-party notices</a>. <a href="https://github.com/jf3tt/android-camera/security/policy">Security policy</a> · <a href="https://github.com/jf3tt/android-camera/blob/main/CONTRIBUTING.md">Contributing</a>.</p>
       </div>
     </div>
-    <p class="fine">Plain HTML and CSS, one self-hosted font (Archivo, SIL Open Font Licence), no scripts, no trackers. Not affiliated with Google, Microsoft, Zoom or the scrcpy project.</p>
+    <p class="fine">This page loads one self-hosted font (Archivo, SIL Open Font Licence) and asks the GitHub API for the latest version number. No cookies, trackers or analytics. Not affiliated with Google, Apple, Microsoft or the scrcpy project.</p>
   </div>
 </footer>
 </body>
