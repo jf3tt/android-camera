@@ -30,7 +30,14 @@ internal sealed class Harness : IAsyncDisposable, IFrameSource, IFrameSinkFactor
         Session = new CameraSession(Camera, phone, monitor, new InlineDispatcher(), this);
     }
 
-    public Task RunAsync(Preferences p, FrameOutput output, CancellationToken ct) => Task.Delay(Timeout.Infinite, ct);
+    /// <summary>Reported by the source when the camera starts, as the scrcpy server does.</summary>
+    public CameraCapabilities? Capabilities;
+
+    public Task RunAsync(Preferences p, FrameOutput output, CancellationToken ct)
+    {
+        if (Capabilities is not null) output.ReportCapabilities(Capabilities);
+        return Task.Delay(Timeout.Infinite, ct);
+    }
     public IFrameSink Open(FrameSize size) => this;
     public void Send(ReadOnlySpan<byte> frame) { }
     public bool IsConnected => false;
@@ -244,6 +251,75 @@ public class PictureViewModelTests
         await Harness.Eventually(() => h.Camera.Current.Zoom == 200, "pending edit applied");
         Assert.Equal(200, vm.Zoom);
         Assert.Equal(4, h.Camera.Current.Rate);
+    }
+}
+
+public class CameraPanelTests
+{
+    private static readonly CameraCapabilities Redmi = CameraCapabilities.TryParse(
+        "acam-caps: awb=auto,lock,daylight,cloudy,shade,twilight,fluorescent,warm-fluorescent,incandescent,manual kelvin=2000-10000 af=continuous,lock,manual focus=10.00")!;
+
+    [Fact]
+    public async Task ListsShowWhatTheCameraSupports()
+    {
+        await using var h = new Harness { Capabilities = Redmi };
+        using var vm = new PictureViewModel(h.Session, TimeSpan.FromMilliseconds(5));
+        Assert.False(vm.CapabilitiesKnown);
+        Assert.DoesNotContain(vm.WhiteBalanceOptions, o => o.Key == WhiteBalanceChoice.Manual); // unknown until the camera reports
+        Assert.True(vm.IsAndroid);
+
+        h.Session.Start();
+        await Harness.Eventually(() => vm.CapabilitiesKnown, "capabilities");
+        Assert.Equal(WhiteBalanceChoice.All.Count, vm.WhiteBalanceOptions.Count);
+        Assert.Equal(3, vm.FocusOptions.Count);
+        Assert.Equal(0, vm.WhiteBalanceIndex); // Automatic
+        Assert.True(vm.HasFocus);
+    }
+
+    [Fact]
+    public async Task FixedFocusCameraHasNoFocusChoice()
+    {
+        await using var h = new Harness { Capabilities = CameraCapabilities.TryParse("acam-caps: awb=auto,lock,daylight af= focus=0.00") };
+        using var vm = new PictureViewModel(h.Session, TimeSpan.FromMilliseconds(5));
+        h.Session.Start();
+        await Harness.Eventually(() => vm.CapabilitiesKnown, "capabilities");
+        Assert.False(vm.HasFocus);
+        Assert.True(vm.IsFixedFocus);
+        Assert.Equal(["auto", "lock", "daylight"], vm.WhiteBalanceOptions.Select(o => o.Key));
+    }
+
+    [Fact]
+    public async Task ManualWhiteBalanceAndFocusApplyAndReset()
+    {
+        await using var h = new Harness { Capabilities = Redmi };
+        using var vm = new PictureViewModel(h.Session, TimeSpan.FromMilliseconds(5));
+        h.Session.Start();
+        await Harness.Eventually(() => vm.CapabilitiesKnown, "capabilities");
+
+        vm.WhiteBalanceIndex = vm.WhiteBalanceOptions.Select(o => o.Key).ToList().IndexOf(WhiteBalanceChoice.Manual);
+        Assert.True(vm.IsManualWhiteBalance);
+        vm.Kelvin = 3333; // steps of 50 K
+        vm.FocusIndex = vm.FocusOptions.Select(o => o.Key).ToList().IndexOf(FocusChoice.Manual);
+        vm.FocusPosition = 40;
+        await Harness.Eventually(() => h.Camera.Current.FocusPosition == 40, "applied");
+        var p = h.Camera.Current;
+        Assert.Equal((WhiteBalanceChoice.Manual, 3350, FocusChoice.Manual), (p.WhiteBalance, p.WhiteBalanceKelvin, p.Focus));
+        Assert.Equal("3350 K", vm.KelvinText);
+        Assert.Equal("≈ 62 cm", vm.FocusText);
+        Assert.True(vm.IsAdjusted);
+
+        await vm.ResetCommand.ExecuteAsync(null);
+        Assert.Equal(Preferences.Defaults, h.Camera.Current);
+        Assert.False(vm.IsManualWhiteBalance);
+    }
+
+    [Fact]
+    public async Task SettingsPageKeepsThePanelsCameraControls()
+    {
+        await using var h = new Harness(Preferences.Defaults with { WhiteBalance = WhiteBalanceChoice.Lock, Focus = FocusChoice.Lock, Rate = 12 });
+        using var settings = new SettingsViewModel(h.Session, TimeSpan.FromMilliseconds(5));
+        await settings.ResetCommand.ExecuteAsync(null);
+        Assert.Equal(Preferences.Defaults with { WhiteBalance = WhiteBalanceChoice.Lock, Focus = FocusChoice.Lock }, h.Camera.Current);
     }
 }
 

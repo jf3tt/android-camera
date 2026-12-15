@@ -53,6 +53,11 @@ public sealed class CameraController : IAsyncDisposable
     // Owned by the worker.
     private CancellationTokenSource? _cts;
     private Task? _streamTask;
+    // A restart hands the virtual camera from the stopped run to the next one, so applications keep reading it
+    // (they get the last picture meanwhile) instead of being left on a camera that was removed.
+    private bool _keepSink;
+    private SinkSession? _keptSink;
+    private CameraCapabilities? _capabilities;
 
     private int _live;
     private CameraStatus _status = new(StreamState.Stopped, Messages.Stopped);
@@ -68,6 +73,12 @@ public sealed class CameraController : IAsyncDisposable
 
     /// <summary>Raised, without blocking the stream, whenever the preview changes.</summary>
     public event Action? FrameAvailable;
+
+    /// <summary>Raised (any thread) when <see cref="Capabilities"/> changes.</summary>
+    public event Action? CapabilitiesChanged;
+
+    /// <summary>What the selected phone camera supports, once a stream has reported it; null until then.</summary>
+    public CameraCapabilities? Capabilities => Volatile.Read(ref _capabilities);
 
     public CameraController(IFrameSource source, IFrameSinkFactory sinks, IPreferencesPersistence persistence,
         CameraTiming timing, Preferences initial, ILogger<CameraController> log)
@@ -126,7 +137,8 @@ public sealed class CameraController : IAsyncDisposable
     /// <summary>
     /// Validates and persists new settings, then restarts a running stream if a
     /// setting that affects it changed. Picture adjustments reach a decoder that
-    /// follows them live (<see cref="FrameOutput.LivePicture"/>) without a restart.
+    /// follows them live (<see cref="FrameOutput.LivePicture"/>), and white balance and focus
+    /// a source that changes them live (<see cref="FrameOutput.LiveCameraControls"/>), without a restart.
     /// </summary>
     public Task ApplyAsync(Preferences next) => UpdateAsync(_ => next);
 
@@ -145,16 +157,24 @@ public sealed class CameraController : IAsyncDisposable
             await Task.Run(() => _persistence.Persist(old, next)).ConfigureAwait(false);
             lock (_settingsGate) _settings = next;
             Interlocked.Increment(ref _settingsSeq);
-            if (next.StreamPart != old.StreamPart && NeedsRestart(old, next))
+            if (next.Source != old.Source || next.Lens != old.Lens || next.CameraID != old.CameraID) SetCapabilities(null);
+            if (next.StreamPart != old.StreamPart)
             {
-                Enqueue(async () =>
+                var output = Volatile.Read(ref _output);
+                if (NeedsRestart(old, next, output)) Enqueue(RestartAsync);
+                else if (CameraControlsChanged(old, next) && output?.CameraControls is { } send)
                 {
-                    if (IsRunning)
+                    try
                     {
-                        await StopAsync().ConfigureAwait(false);
-                        await StartAsync().ConfigureAwait(false);
+                        await send(next).ConfigureAwait(false);
                     }
-                });
+                    catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException)
+                    {
+                        // The stream is ending anyway; restart so the next run starts with these settings.
+                        _log.LogWarning(e, "Could not change the camera white balance or focus live; restarting the stream");
+                        Enqueue(RestartAsync);
+                    }
+                }
             }
             return next;
         }
@@ -165,11 +185,33 @@ public sealed class CameraController : IAsyncDisposable
     }
 
     /// <summary>
-    /// A change of picture adjustments alone needs no restart when the running decoder follows them live,
-    /// or when no source runs right now (the next run starts with the current adjustments).
+    /// A change of picture adjustments, white balance or focus needs no restart when the running source follows it
+    /// live, or when no source runs right now (the next run starts with the current settings).
     /// </summary>
-    private bool NeedsRestart(Preferences old, Preferences next) =>
-        !next.SameStreamExceptPicture(old) || Volatile.Read(ref _output) is { LivePicture: false };
+    private static bool NeedsRestart(Preferences old, Preferences next, FrameOutput? output)
+    {
+        if (!next.SameStreamExceptPanel(old)) return true;
+        if (output is null) return false;
+        return (old.WithPicture(next) != old && !output.LivePicture) || (CameraControlsChanged(old, next) && !output.LiveCameraControls);
+    }
+
+    private static bool CameraControlsChanged(Preferences old, Preferences next) => old.WithCameraControls(next) != old;
+
+    /// <summary>Restarts a running stream with the current settings, keeping the virtual camera when it still fits. Worker only.</summary>
+    private async Task RestartAsync()
+    {
+        if (!IsRunning) return;
+        _keepSink = true;
+        try { await StopAsync().ConfigureAwait(false); }
+        finally { _keepSink = false; }
+        await StartAsync().ConfigureAwait(false);
+    }
+
+    internal void SetCapabilities(CameraCapabilities? capabilities)
+    {
+        if (Interlocked.Exchange(ref _capabilities, capabilities) == capabilities) return;
+        CapabilitiesChanged?.Invoke();
+    }
 
     private bool IsRunning => _streamTask is { IsCompleted: false };
 
@@ -178,10 +220,17 @@ public sealed class CameraController : IAsyncDisposable
     private void ClearPreview() => Volatile.Write(ref _preview, null);
 
     /// <summary>Launches the stream with the current settings. Worker only.</summary>
-    private Task StartAsync()
+    private async Task StartAsync()
     {
-        if (IsRunning) return Task.CompletedTask;
+        if (IsRunning) return;
         var p = Current;
+        var sink = Interlocked.Exchange(ref _keptSink, null);
+        if (sink is not null && !sink.Fits(p))
+        {
+            // A new size or kind of camera: applications have to open the new one.
+            await sink.DisposeAsync().ConfigureAwait(false);
+            sink = null;
+        }
         SetStatus(StreamState.Connecting, Messages.Connecting);
         ClearPreview();
         var cts = new CancellationTokenSource();
@@ -189,7 +238,7 @@ public sealed class CameraController : IAsyncDisposable
         Volatile.Write(ref _live, 1);
         _streamTask = Task.Run(async () =>
         {
-            try { await RunAsync(p, cts.Token).ConfigureAwait(false); }
+            try { await RunAsync(p, sink, cts.Token).ConfigureAwait(false); }
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 _log.LogError(e, "Stream task crashed");
@@ -197,7 +246,6 @@ public sealed class CameraController : IAsyncDisposable
             }
             finally { Volatile.Write(ref _live, 0); }
         });
-        return Task.CompletedTask;
     }
 
     /// <summary>
@@ -212,6 +260,7 @@ public sealed class CameraController : IAsyncDisposable
         try { await _streamTask.ConfigureAwait(false); } catch (OperationCanceledException) { }
         _cts.Dispose();
         (_cts, _streamTask) = (null, null);
+        if (!_keepSink && Interlocked.Exchange(ref _keptSink, null) is { } kept) await kept.DisposeAsync().ConfigureAwait(false);
         if (wasRunning)
         {
             SetStatus(StreamState.Stopped, Messages.Stopped);
@@ -224,9 +273,8 @@ public sealed class CameraController : IAsyncDisposable
     /// outlives reconnects and pauses, so applications keep the device and only
     /// see the picture freeze.
     /// </summary>
-    private async Task RunAsync(Preferences p, CancellationToken ct)
+    private async Task RunAsync(Preferences p, SinkSession? session, CancellationToken ct)
     {
-        SinkSession? session = null;
         try
         {
             for (var attempt = 0; ; attempt++)
@@ -261,7 +309,12 @@ public sealed class CameraController : IAsyncDisposable
         }
         finally
         {
-            if (session is not null) await session.DisposeAsync().ConfigureAwait(false);
+            if (session is not null)
+            {
+                // Read after the cancellation that ended this run: RestartAsync sets it before stopping.
+                if (ct.IsCancellationRequested && Volatile.Read(ref _keepSink)) Volatile.Write(ref _keptSink, session);
+                else await session.DisposeAsync().ConfigureAwait(false);
+            }
         }
     }
 
@@ -301,12 +354,16 @@ public sealed class CameraController : IAsyncDisposable
             }
             while (await Waiting.SleepAsync(_timing.ConsumerPoll, watch.Token).ConfigureAwait(false));
         });
-        return new SinkSession(sink, watch, watcher, () => Volatile.Write(ref _consumer, (int)ConsumerState.NoCamera));
+        return new SinkSession(sink, size, p.Source, watch, watcher, () => Volatile.Write(ref _consumer, (int)ConsumerState.NoCamera));
     }
 
-    private sealed class SinkSession(IFrameSink sink, CancellationTokenSource watch, Task watcher, Action onClosed) : IAsyncDisposable
+    private sealed class SinkSession(IFrameSink sink, FrameSize size, string source, CancellationTokenSource watch, Task watcher, Action onClosed)
+        : IAsyncDisposable
     {
         public IFrameSink Sink { get; } = sink;
+
+        /// <summary>Whether a run with these settings can keep using this virtual camera (same size, same kind of sink).</summary>
+        public bool Fits(Preferences p) => FrameSize.Parse(p.Size) == size && p.Source == source;
 
         public async ValueTask DisposeAsync()
         {
@@ -356,7 +413,7 @@ public sealed class CameraController : IAsyncDisposable
             Volatile.Write(ref _output, output);
             try
             {
-                var run = p.WithPicture(Current); // picture changes applied live since the stream started
+                var run = p.WithPanel(Current); // picture, white balance and focus changes applied live since the stream started
                 output.Preferences = run;
                 await _source.RunAsync(run, output, srcCts.Token).ConfigureAwait(false);
             }
@@ -423,6 +480,24 @@ public sealed class FrameOutput
     /// </summary>
     public bool LivePicture { get => Volatile.Read(ref _livePicture); set => Volatile.Write(ref _livePicture, value); }
     private bool _livePicture;
+
+    /// <summary>
+    /// Set by a source that follows white balance and focus changes while it runs, so they need no restart. Such a source
+    /// sets <see cref="CameraControls"/> once it can send them, and then sends whatever <see cref="Settings"/> holds if it
+    /// differs from what it started with (a change made before that is not lost).
+    /// </summary>
+    public bool LiveCameraControls { get => Volatile.Read(ref _liveCameraControls); set => Volatile.Write(ref _liveCameraControls, value); }
+    private bool _liveCameraControls;
+
+    /// <summary>Sends white balance and focus (from the given settings) to the running camera; null while it cannot.</summary>
+    public Func<Preferences, Task>? CameraControls { get => Volatile.Read(ref _cameraControls); set => Volatile.Write(ref _cameraControls, value); }
+    private Func<Preferences, Task>? _cameraControls;
+
+    /// <summary>The settings as they are now (they may have changed since the source started).</summary>
+    public Preferences Settings => _camera.Current;
+
+    /// <summary>Tells the app what the phone camera supports.</summary>
+    public void ReportCapabilities(CameraCapabilities capabilities) => _camera.SetCapabilities(capabilities);
 
     /// <summary>The frame size the sink expects.</summary>
     public FrameSize Size { get; }
