@@ -23,6 +23,27 @@ public class PreferencesTests : IDisposable
     }
 
     [Fact]
+    public void SourceAndQualityAreTakenTogetherAndNothingElse()
+    {
+        var edited = D with
+        {
+            Source = Sources.IOSWiFi, Endpoint = "rtsp://10.0.0.2/live", Lens = "front", CameraID = "2", Size = "1920x1080", FPS = "24", Rate = 4,
+            Zoom = 200, Decoder = DecoderChoice.FFmpeg, PauseIdle = true,
+        };
+        var merged = D.WithSourceAndQuality(edited);
+        Assert.Equal(edited with { Zoom = D.Zoom, Decoder = D.Decoder, PauseIdle = D.PauseIdle }, merged);
+        Assert.Equal(D, merged.WithSourceAndQuality(D));
+    }
+
+    [Fact]
+    public void OnlyTheResolutionAndTheKindOfDeviceNeedANewVirtualCamera()
+    {
+        Assert.True((D with { Rate = 4, FPS = "15", Lens = "front", CameraID = "3", Zoom = 150 }).KeepsVirtualCamera(D));
+        Assert.False((D with { Size = "1920x1080" }).KeepsVirtualCamera(D));
+        Assert.False((D with { Source = Sources.IOSUsb }).KeepsVirtualCamera(D));
+    }
+
+    [Fact]
     public void ManualWhiteBalanceAndFocusCarryTheirValueToTheServer()
     {
         var p = D with { WhiteBalance = WhiteBalanceChoice.Manual, WhiteBalanceKelvin = 3200, Focus = FocusChoice.Manual, FocusPosition = 0 };

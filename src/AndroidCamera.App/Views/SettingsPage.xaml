@@ -14,47 +14,6 @@
 
             <!-- Stream -->
             <TextBlock Text="Stream" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,12,0,4" AutomationProperties.HeadingLevel="Level2" />
-            <controls:SettingsCard Header="Device" Description="Where the picture comes from">
-                <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8EA;" /></controls:SettingsCard.HeaderIcon>
-                <ComboBox MinWidth="200" ItemsSource="{x:Bind SourceLabels}" SelectedIndex="{x:Bind ViewModel.SourceIndex, Mode=TwoWay}"
-                          AutomationProperties.Name="Device" />
-            </controls:SettingsCard>
-            <controls:SettingsCard Header="iPhone stream address" Description="{x:Bind ViewModel.EndpointHelp, Mode=OneWay}"
-                                   Visibility="{x:Bind local:Converters.Vis(ViewModel.IsIPhone), Mode=OneWay}">
-                <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE774;" /></controls:SettingsCard.HeaderIcon>
-                <TextBox Width="280" PlaceholderText="rtsp://address:port/stream" IsSpellCheckEnabled="False" InputScope="Url"
-                         Text="{x:Bind ViewModel.Endpoint, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="iPhone stream address" />
-            </controls:SettingsCard>
-            <InfoBar Severity="Error" IsOpen="{x:Bind local:Converters.HasText(ViewModel.EndpointError), Mode=OneWay}" IsClosable="False"
-                     Message="{x:Bind ViewModel.EndpointError, Mode=OneWay}" Visibility="{x:Bind local:Converters.Vis(ViewModel.IsIPhone), Mode=OneWay}" />
-            <controls:SettingsCard Header="Camera" Description="{x:Bind ViewModel.CameraHelp, Mode=OneWay}"
-                                   Visibility="{x:Bind local:Converters.Vis(ViewModel.IsAndroid), Mode=OneWay}">
-                <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE722;" /></controls:SettingsCard.HeaderIcon>
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <HyperlinkButton Content="Refresh list" Command="{x:Bind ViewModel.RefreshCamerasCommand}"
-                                     IsEnabled="{x:Bind local:Converters.Not(ViewModel.CamerasLoading), Mode=OneWay}"
-                                     ToolTipService.ToolTip="Read the camera list from the phone" />
-                    <ComboBox MinWidth="260" ItemsSource="{x:Bind ViewModel.Cameras}" SelectedItem="{x:Bind ViewModel.SelectedCamera, Mode=TwoWay}"
-                              AutomationProperties.Name="Camera" />
-                </StackPanel>
-            </controls:SettingsCard>
-            <controls:SettingsCard Header="Resolution" Description="Size of the picture applications receive">
-                <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE740;" /></controls:SettingsCard.HeaderIcon>
-                <ComboBox MinWidth="160" ItemsSource="{x:Bind SizeLabels}" SelectedIndex="{x:Bind ViewModel.SizeIndex, Mode=TwoWay}" AutomationProperties.Name="Resolution" />
-            </controls:SettingsCard>
-            <controls:SettingsCard Header="Frame rate">
-                <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE916;" /></controls:SettingsCard.HeaderIcon>
-                <RadioButtons MaxColumns="3" SelectedIndex="{x:Bind ViewModel.FpsIndex, Mode=TwoWay}" AutomationProperties.Name="Frame rate">
-                    <x:String>15 fps</x:String>
-                    <x:String>24 fps</x:String>
-                    <x:String>30 fps</x:String>
-                </RadioButtons>
-            </controls:SettingsCard>
-            <controls:SettingsCard Header="Bitrate" Description="{x:Bind ViewModel.RateText, Mode=OneWay}"
-                                   Visibility="{x:Bind local:Converters.Vis(ViewModel.IsAndroid), Mode=OneWay}">
-                <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE9D9;" /></controls:SettingsCard.HeaderIcon>
-                <Slider Width="240" Minimum="2" Maximum="16" StepFrequency="1" SmallChange="1" Value="{x:Bind ViewModel.Rate, Mode=TwoWay}" AutomationProperties.Name="Bitrate" />
-            </controls:SettingsCard>
             <controls:SettingsCard Header="Decoder" Description="Media Foundation uses the graphics card where it can; ffmpeg is needed only if it fails. iPhone streams always use ffmpeg."
                                    Visibility="{x:Bind local:Converters.Vis(ViewModel.IsAndroid), Mode=OneWay}">
                 <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE950;" /></controls:SettingsCard.HeaderIcon>
@@ -83,10 +42,10 @@
             <!-- Updates (UpdateSettingsSection, UpdateViewModel) -->
             <local:UpdateSettingsSection />
 
-            <TextBlock Text="Zoom, mirror, colors, white balance and focus are next to the preview on the Camera page." TextWrapping="Wrap" Margin="1,16,0,0"
+            <TextBlock Text="The device, camera, resolution, frame rate, bitrate and the picture are on the controls panel next to the preview on the Camera page." TextWrapping="Wrap" Margin="1,16,0,0"
                        Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             <Button Content="Reset to defaults" Command="{x:Bind ViewModel.ResetCommand}" Margin="0,8,0,0"
-                    ToolTipService.ToolTip="Return the settings on this page to their defaults; the picture adjustments are kept" />
+                    ToolTipService.ToolTip="Return the settings on this page to their defaults; the controls panel is not changed" />
         </StackPanel>
     </ScrollViewer>
 </Page>

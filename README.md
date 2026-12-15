@@ -11,9 +11,9 @@ Mica, the system theme and accent colour, `NavigationView`, settings cards, `Inf
 for errors, a tray icon with a native menu. The design follows
 [`docs/ui-win11-guidelines.md`](docs/ui-win11-guidelines.md).
 
-![Main window: live preview with the Picture panel](docs/images/app-main.png)
+![Main window: live preview with the controls panel](docs/images/app-main.png)
 
-| Narrow window: the Picture panel opens over the preview | Settings |
+| Narrow window: the controls panel opens over the preview | Settings |
 |---|---|
 | ![Narrow window](docs/images/app-narrow.png) | ![Settings page](docs/images/app-settings.png) |
 
@@ -211,7 +211,7 @@ Without the variable the app behaves as usual.
   Media Foundation decodes on the GPU (DXVA through a D3D11 device) and also does the zoom, scaling,
   mirror, brightness, contrast and saturation there; without a usable GPU it decodes in software.
   Late frames are skipped instead of queued.
-- Android white balance and focus, under *Camera* on the picture panel. They are set in the phone
+- Android white balance and focus, under *Phone camera* on the controls panel. They are set in the phone
   camera and change while it streams (no restart; applications keep getting frames). The lists show
   what the phone camera reports it supports once the stream has started:
   - White balance: **Automatic** (default) follows the light all the time; in mixed light (a blue
@@ -235,18 +235,27 @@ Without the variable the app behaves as usual.
 - Phone card: model, Android version, battery and temperature (warning from 42 °C).
 - Camera list read from the phone (`scrcpy --list-camera-sizes`), with a warning
   when the chosen camera does not offer the selected size or frame rate.
-- Picture panel to the right of the preview (the **Picture** button shows or hides it): digital
-  zoom and mirror under *Framing*, brightness, contrast and saturation under *Color*, white balance
-  and focus under *Camera* (Android), and **Reset** for the panel only. Changes apply to the picture right away and are saved; with the Media
-  Foundation decoder they do not restart the stream (ffmpeg bakes them in at start, so there the
-  stream restarts once you stop dragging). In a window narrower than 880 px the panel opens over
-  the preview instead of beside it.
-- Settings (the gear) hold the stream and the app: device, camera, resolution, frame rate,
-  bitrate, decoder, reconnect, pause when unused, tray and autostart. They apply immediately
-  (after a short pause while you keep editing); only changes that affect the stream restart it. A
-  restart keeps the virtual camera (unless the resolution changes), so an application that has it
-  open (Google Meet, Teams, the Camera app) shows the last picture for a moment and then the new
-  stream, without reopening the camera.
+- Controls panel to the right of the preview (the **Controls** button shows or hides it), in four
+  collapsible sections that follow the path of the picture:
+  - *Source*: the device (Android over USB, iPhone over USB or Wi-Fi), the iPhone stream address,
+    and the Android phone camera.
+  - *Video quality*: resolution, frame rate and bitrate (Android).
+  - *Phone camera* (Android): white balance and focus.
+  - *Picture*: digital zoom, mirror, brightness, contrast and saturation.
+
+  *Source* and *Video quality* are set once and start collapsed, with their current values in the
+  header; the other two are adjusted during a call and start open. Everything applies right away
+  and is saved. White balance, focus and (with the Media Foundation decoder) the picture change
+  without restarting the stream (ffmpeg bakes the picture in at start, so there the stream
+  restarts once you stop dragging). The camera, frame rate and bitrate restart the stream; the
+  restart keeps the virtual camera, so an application that has it open (Google Meet, Teams, the
+  Camera app) shows the last picture for a moment and then the new stream, and the panel shows
+  "Restarting the stream" meanwhile. A new resolution or another kind of device needs a new
+  virtual camera, which such an application would not pick up, so those two are locked while an
+  application uses the camera. **Reset picture** returns the last two sections to their defaults.
+  In a window narrower than 880 px the panel opens over the preview instead of beside it.
+- Settings (the gear) hold how the stream behaves and the app: decoder, reconnect, pause when
+  unused, tray and autostart. They apply immediately (after a short pause while you keep editing).
 - Tray icon: show the window, start or stop, mirror, start with Windows, exit.
   Closing the window keeps the camera running in the tray (can be turned off).
 
