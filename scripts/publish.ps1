@@ -11,6 +11,8 @@ if (!$Version) { $Version = ([xml](Get-Content (Join-Path $root "Directory.Build
 dotnet publish (Join-Path $root "src\AndroidCamera.App") -c $Configuration -r win-x64 -o $out "-p:Version=$Version"
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed" }
 Copy-Item (Join-Path $root "README.md") $out
+Copy-Item (Join-Path $root "LICENSE") (Join-Path $out "LICENSE.txt")
+Copy-Item (Join-Path $root "THIRD-PARTY-NOTICES.md") $out
 # Third-party licences of the bundled scrcpy (embedded in the exe), softcam filter and icon.
 $licenses = Join-Path $out "licenses"
 New-Item -ItemType Directory -Force $licenses | Out-Null
