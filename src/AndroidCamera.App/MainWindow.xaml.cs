@@ -28,7 +28,4 @@ public sealed partial class MainWindow : Window
         if (ContentFrame.CurrentSourcePageType != page)
             ContentFrame.Navigate(page, null, new SuppressNavigationTransitionInfo());
     }
-
-    public void ShowSettings() => Nav.SelectedItem = Nav.SettingsItem;
-    public void ShowCamera() => Nav.SelectedItem = CameraItem;
 }

@@ -1,8 +1,7 @@
 # Build output
 *.exe
-/dist/
 
-# Downloaded at build time by scripts/fetch-scrcpy.{sh,ps1} (checksum-verified) and embedded by the build
+# Downloaded at build time by scripts/fetch-scrcpy.ps1 (checksum-verified) and embedded by the build
 /scrcpy.zip
 
 # Editors and OS

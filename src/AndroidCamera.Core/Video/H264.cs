@@ -49,7 +49,7 @@ public static class H264
 
     /// <summary>
     /// Makes the SPS of a hardware encoder's stream acceptable to hardware decoders (in place): raises level_idc to at least
-    /// <paramref name="minLevel"/> (10 × the level, so 42 is level 4.2) and, for the Baseline profile, sets constraint_set1_flag
+    /// <paramref name="minLevel"/> (10 Ã— the level, so 42 is level 4.2) and, for the Baseline profile, sets constraint_set1_flag
     /// (Constrained Baseline). Some Android encoders announce level 1.0 for a 1080p picture and plain Baseline, and the Media
     /// Foundation decoder then silently decodes in software. The level only states limits, and hardware encoders never use the
     /// features (ASO, FMO) that plain Baseline allows, so the pictures decode the same. Returns whether anything changed.
