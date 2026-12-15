@@ -1,5 +1,7 @@
 # Android USB Camera
 
+**Website: [jf3tt.github.io/android-camera](https://jf3tt.github.io/android-camera/)** · [Download the latest release](https://github.com/jf3tt/android-camera/releases/latest)
+
 Turns a phone into a Windows webcam: an Android phone over USB (via the scrcpy
 server) or an iPhone streaming MJPEG/RTSP over Wi-Fi or USB. The Android stream is decoded by Windows Media Foundation (on the graphics card where
 possible). On Windows 11 the Android stream appears as "Android USB Camera (Windows Virtual Camera)". The iPhone stream uses ffmpeg and the existing DirectShow camera.
