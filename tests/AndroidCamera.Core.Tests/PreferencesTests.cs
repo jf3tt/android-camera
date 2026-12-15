@@ -32,6 +32,17 @@ public class PreferencesTests : IDisposable
         Assert.NotEqual(D.StreamPart, (D with { Decoder = DecoderChoice.FFmpeg }).StreamPart);
     }
 
+    [Fact]
+    public void WhiteBalanceAndFocusDefaultToAutomaticAndRestartTheStreamWhenChanged()
+    {
+        Assert.Equal(WhiteBalanceChoice.Auto, D.WhiteBalance);
+        Assert.Equal(FocusChoice.Continuous, D.Focus);
+        Assert.True((D with { WhiteBalance = WhiteBalanceChoice.Lock, Focus = FocusChoice.Lock }).IsValid());
+        Assert.True((D with { WhiteBalance = WhiteBalanceChoice.Incandescent }).IsValid());
+        Assert.NotEqual(D.StreamPart, (D with { WhiteBalance = WhiteBalanceChoice.Lock }).StreamPart);
+        Assert.NotEqual(D.StreamPart, (D with { Focus = FocusChoice.Lock }).StreamPart);
+    }
+
     public static TheoryData<string, Func<Preferences, Preferences>> Invalid => new()
     {
         { "source", p => p with { Source = "webcam" } },
@@ -44,6 +55,8 @@ public class PreferencesTests : IDisposable
         { "contrast", p => p with { Contrast = 49 } },
         { "color", p => p with { Color = 201 } },
         { "decoder", p => p with { Decoder = "gpu" } },
+        { "white balance", p => p with { WhiteBalance = "sunset" } },
+        { "focus", p => p with { Focus = "macro" } },
         { "ios no url", p => p with { Source = Sources.IOSWiFi } },
         { "ios file", p => p with { Source = Sources.IOSUsb, Endpoint = "file:///c:/x" } },
     };

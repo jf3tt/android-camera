@@ -31,6 +31,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public static readonly IReadOnlyList<string> DecoderLabels = ["Automatic (Media Foundation, ffmpeg as fallback)", "Media Foundation (hardware)", "ffmpeg"];
     private static readonly string[] DecoderKeys = [DecoderChoice.Auto, DecoderChoice.MediaFoundation, DecoderChoice.FFmpeg];
 
+    public static readonly IReadOnlyList<string> WhiteBalanceLabels =
+        ["Automatic", "Lock after start", "Daylight", "Cloudy", "Incandescent", "Fluorescent"];
+    private static readonly string[] WhiteBalanceKeys =
+        [WhiteBalanceChoice.Auto, WhiteBalanceChoice.Lock, WhiteBalanceChoice.Daylight, WhiteBalanceChoice.Cloudy, WhiteBalanceChoice.Incandescent, WhiteBalanceChoice.Fluorescent];
+    public static readonly IReadOnlyList<string> FocusLabels = ["Continuous", "Lock after start"];
+    private static readonly string[] FocusKeys = [FocusChoice.Continuous, FocusChoice.Lock];
+
     private readonly CameraSession _session;
     private readonly TimeSpan _delay;
     private Preferences _model;
@@ -112,6 +119,26 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         {
             if (value < 0 || value >= DecoderKeys.Length) return;
             Change(nameof(DecoderIndex), p => p with { Decoder = DecoderKeys[value] });
+        }
+    }
+
+    public int WhiteBalanceIndex
+    {
+        get => Math.Max(0, Array.IndexOf(WhiteBalanceKeys, _model.WhiteBalance));
+        set
+        {
+            if (value < 0 || value >= WhiteBalanceKeys.Length) return;
+            Change(nameof(WhiteBalanceIndex), p => p with { WhiteBalance = WhiteBalanceKeys[value] });
+        }
+    }
+
+    public int FocusIndex
+    {
+        get => Math.Max(0, Array.IndexOf(FocusKeys, _model.Focus));
+        set
+        {
+            if (value < 0 || value >= FocusKeys.Length) return;
+            Change(nameof(FocusIndex), p => p with { Focus = FocusKeys[value] });
         }
     }
 

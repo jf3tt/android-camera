@@ -55,6 +55,7 @@ public sealed class AndroidSource(AdbClient adb, ScrcpyLocation scrcpy, IVideoDe
             $"scid={id}", "tunnel_forward=true", "video_source=camera", CameraArg(p), $"camera_size={p.Size}",
             $"camera_fps={p.FPS}", $"video_bit_rate={p.Rate * 1_000_000}",
             "audio=false", "control=false", "send_device_meta=false", "send_dummy_byte=true", "cleanup=false",
+            .. CameraControlArgs(p),
         ];
         using var server = adb.StartAdb(serverArgs);
         var serverLog = new TailBuffer(4096);
@@ -94,6 +95,16 @@ public sealed class AndroidSource(AdbClient adb, ScrcpyLocation scrcpy, IVideoDe
             ProcessRunner.Kill(server);
             await serverExited.ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// White balance and focus for our patched scrcpy server (third_party/scrcpy). Only non-default values are passed, so the
+    /// default settings send exactly the stock command line (the stock server only warns about unknown options).
+    /// </summary>
+    internal static IEnumerable<string> CameraControlArgs(Preferences p)
+    {
+        if (p.WhiteBalance != WhiteBalanceChoice.Auto) yield return "camera_awb=" + p.WhiteBalance;
+        if (p.Focus != FocusChoice.Continuous) yield return "camera_af=" + p.Focus;
     }
 
     /// <summary>Selects a specific camera when one was chosen, otherwise the facing.</summary>

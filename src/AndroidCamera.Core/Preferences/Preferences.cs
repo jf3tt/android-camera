@@ -13,6 +13,31 @@ public static class DecoderChoice
     public static bool IsValid(string value) => value is Auto or MediaFoundation or FFmpeg;
 }
 
+/// <summary>
+/// How the phone camera sets white balance (the scrcpy server's <c>camera_awb</c>, a patch of ours). Auto lets the phone adapt
+/// all the time, which in mixed light makes the picture drift between blue and yellow; Lock adapts only at the start of the stream.
+/// </summary>
+public static class WhiteBalanceChoice
+{
+    public const string Auto = "auto";
+    public const string Lock = "lock";
+    public const string Daylight = "daylight";
+    public const string Cloudy = "cloudy";
+    public const string Incandescent = "incandescent";
+    public const string Fluorescent = "fluorescent";
+
+    public static bool IsValid(string value) => value is Auto or Lock or Daylight or Cloudy or Incandescent or Fluorescent;
+}
+
+/// <summary>How the phone camera focuses (the scrcpy server's <c>camera_af</c>): continuously, or once at the start of the stream.</summary>
+public static class FocusChoice
+{
+    public const string Continuous = "continuous";
+    public const string Lock = "lock";
+
+    public static bool IsValid(string value) => value is Continuous or Lock;
+}
+
 public static class Sources
 {
     public const string Android = "android";
@@ -41,6 +66,10 @@ public sealed record Preferences
     public int Contrast { get; init; } = 100;
     public int Color { get; init; } = 100;
     public bool Mirror { get; init; }
+    /// <summary>One of <see cref="WhiteBalanceChoice"/>; Android only.</summary>
+    public string WhiteBalance { get; init; } = WhiteBalanceChoice.Auto;
+    /// <summary>One of <see cref="FocusChoice"/>; Android only.</summary>
+    public string Focus { get; init; } = FocusChoice.Continuous;
 
     /// <summary>Retry after the stream is lost.</summary>
     public bool Reconnect { get; init; } = true;
@@ -79,6 +108,7 @@ public sealed record Preferences
         }
         if (!FrameSize.TryParse(Size, out _)) return false;
         if (!IsValidCameraId(CameraID) || !DecoderChoice.IsValid(Decoder)) return false;
+        if (!WhiteBalanceChoice.IsValid(WhiteBalance) || !FocusChoice.IsValid(Focus)) return false;
         return (Lens is "front" or "back") &&
                (FPS is "15" or "24" or "30") &&
                Between(Rate, 2, 16) && Between(Zoom, 100, 300) && Between(Light, -50, 50) &&
