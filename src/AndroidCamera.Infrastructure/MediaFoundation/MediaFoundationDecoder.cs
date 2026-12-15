@@ -89,13 +89,13 @@ public sealed class MediaFoundationDecoder(ILogger<MediaFoundationDecoder> log) 
             throw CameraException.Of(failure);
         }
 
-        var settings = PictureSettings.From(prefs);
         var frame = new byte[outSize.FrameBytes];
         DecoderSession? session = null;
         byte[]? config = null;
         (int Width, int Height) sessionSize = default;
         var packetsWithoutOutput = 0;
         long lastDelivered = Stopwatch.GetTimestamp();
+        output.LivePicture = true; // the adjustments are read for every packet
         try
         {
             while (true)
@@ -156,7 +156,7 @@ public sealed class MediaFoundationDecoder(ILogger<MediaFoundationDecoder> log) 
                 // Late: another packet is already waiting. Keep decoding (the references are needed) but skip the conversion,
                 // unless nothing has been shown for a while.
                 var late = source.HasCompletePacketBuffered && Stopwatch.GetElapsedTime(lastDelivered) < TimeSpan.FromMilliseconds(250);
-                var delivered = session.Decode(data, packet.PtsMicros, settings, frame, late, f => output.Deliver(f));
+                var delivered = session.Decode(data, packet.PtsMicros, output.Picture, frame, late, f => output.Deliver(f));
                 if (delivered) { lastDelivered = Stopwatch.GetTimestamp(); packetsWithoutOutput = 0; }
                 else if (!late && ++packetsWithoutOutput > 120)
                     throw new DecoderFailedException("The decoder accepted 120 packets without producing a picture.");
@@ -164,6 +164,7 @@ public sealed class MediaFoundationDecoder(ILogger<MediaFoundationDecoder> log) 
         }
         finally
         {
+            output.LivePicture = false;
             session?.Dispose();
         }
     }

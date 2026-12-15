@@ -6,6 +6,9 @@
 > Mica (`MicaBackdrop`), системные тема/акцент/контрастные темы, Segoe UI Variable и type ramp, сетка 4 px,
 > `SettingsCard` и `NavigationView`, `InfoBar` для ошибок, `ToggleSwitch` для настроек, которые действуют сразу,
 > клавиатура и Narrator (`AutomationProperties`), Per-Monitor DPI, значок в области уведомлений с нативным меню.
+> Настройки изображения (зум, зеркало, яркость, контраст, насыщенность) вынесены со страницы Settings в правую
+> панель главного окна (`SplitView`, `PanePlacement="Right"`): рядом с превью при ширине страницы от 880 epx,
+> поверх него (Acrylic, light dismiss) в узком окне; группы Framing и Color, кнопка Reset; изменения действуют сразу.
 
 
 Краткий дизайн-бриф: какие правила Microsoft применимы к этому приложению и что мы из них делаем.

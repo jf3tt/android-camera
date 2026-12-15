@@ -69,29 +69,6 @@
                 <ToggleSwitch IsOn="{x:Bind ViewModel.PauseIdle, Mode=TwoWay}" OnContent="" OffContent="" MinWidth="0" AutomationProperties.Name="Pause when unused" />
             </controls:SettingsCard>
 
-            <!-- Image -->
-            <TextBlock Text="Image" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,20,0,4" AutomationProperties.HeadingLevel="Level2" />
-            <controls:SettingsCard Header="Digital zoom" Description="{x:Bind ViewModel.ZoomText, Mode=OneWay}">
-                <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE71E;" /></controls:SettingsCard.HeaderIcon>
-                <Slider Width="240" Minimum="100" Maximum="300" StepFrequency="5" SmallChange="5" Value="{x:Bind ViewModel.Zoom, Mode=TwoWay}" AutomationProperties.Name="Digital zoom" />
-            </controls:SettingsCard>
-            <controls:SettingsCard Header="Brightness" Description="{x:Bind ViewModel.LightText, Mode=OneWay}">
-                <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE706;" /></controls:SettingsCard.HeaderIcon>
-                <Slider Width="240" Minimum="-50" Maximum="50" StepFrequency="1" Value="{x:Bind ViewModel.Light, Mode=TwoWay}" AutomationProperties.Name="Brightness" />
-            </controls:SettingsCard>
-            <controls:SettingsCard Header="Contrast" Description="{x:Bind ViewModel.ContrastText, Mode=OneWay}">
-                <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE790;" /></controls:SettingsCard.HeaderIcon>
-                <Slider Width="240" Minimum="50" Maximum="150" StepFrequency="1" Value="{x:Bind ViewModel.Contrast, Mode=TwoWay}" AutomationProperties.Name="Contrast" />
-            </controls:SettingsCard>
-            <controls:SettingsCard Header="Saturation" Description="{x:Bind ViewModel.ColorText, Mode=OneWay}">
-                <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE7E6;" /></controls:SettingsCard.HeaderIcon>
-                <Slider Width="240" Minimum="0" Maximum="200" StepFrequency="1" Value="{x:Bind ViewModel.Color, Mode=TwoWay}" AutomationProperties.Name="Saturation" />
-            </controls:SettingsCard>
-            <controls:SettingsCard Header="Mirror image">
-                <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE7B5;" /></controls:SettingsCard.HeaderIcon>
-                <ToggleSwitch IsOn="{x:Bind ViewModel.Mirror, Mode=TwoWay}" OnContent="" OffContent="" MinWidth="0" AutomationProperties.Name="Mirror image" />
-            </controls:SettingsCard>
-
             <!-- App -->
             <TextBlock Text="App" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,20,0,4" AutomationProperties.HeadingLevel="Level2" />
             <controls:SettingsCard Header="Keep running in the tray" Description="Closing the window leaves the camera available; exit from the tray menu">
@@ -103,7 +80,10 @@
                 <ToggleSwitch IsOn="{x:Bind ViewModel.Autostart, Mode=TwoWay}" OnContent="" OffContent="" MinWidth="0" AutomationProperties.Name="Start with Windows" />
             </controls:SettingsCard>
 
-            <Button Content="Reset to defaults" Command="{x:Bind ViewModel.ResetCommand}" Margin="0,16,0,0" />
+            <TextBlock Text="Zoom, mirror and colors are next to the preview on the Camera page." TextWrapping="Wrap" Margin="1,16,0,0"
+                       Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Button Content="Reset to defaults" Command="{x:Bind ViewModel.ResetCommand}" Margin="0,8,0,0"
+                    ToolTipService.ToolTip="Return the settings on this page to their defaults; the picture adjustments are kept" />
         </StackPanel>
     </ScrollViewer>
 </Page>

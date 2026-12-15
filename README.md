@@ -105,8 +105,15 @@ rotated at about 1 MB and one previous file is kept.
 - Phone card: model, Android version, battery and temperature (warning from 42 °C).
 - Camera list read from the phone (`scrcpy --list-camera-sizes`), with a warning
   when the chosen camera does not offer the selected size or frame rate.
-- Settings apply immediately (after a short pause while you keep editing); only changes that
-  affect the stream restart it.
+- Picture panel to the right of the preview (the **Picture** button shows or hides it): digital
+  zoom and mirror under *Framing*, brightness, contrast and saturation under *Color*, and **Reset**
+  for these five only. Changes apply to the picture right away and are saved; with the Media
+  Foundation decoder they do not restart the stream (ffmpeg bakes them in at start, so there the
+  stream restarts once you stop dragging). In a window narrower than 880 px the panel opens over
+  the preview instead of beside it.
+- Settings (the gear) hold the stream and the app: device, camera, resolution, frame rate,
+  bitrate, decoder, reconnect, pause when unused, tray and autostart. They apply immediately
+  (after a short pause while you keep editing); only changes that affect the stream restart it.
 - Tray icon: show the window, start or stop, mirror, start with Windows, exit.
   Closing the window keeps the camera running in the tray (can be turned off).
 

@@ -57,6 +57,13 @@ public sealed record Preferences
     [System.Text.Json.Serialization.JsonIgnore]
     public Preferences StreamPart => this with { Reconnect = false, CloseToTray = false, Autostart = false };
 
+    /// <summary>These preferences with the picture adjustments (zoom, mirror, brightness, contrast, saturation) taken from <paramref name="source"/>.</summary>
+    public Preferences WithPicture(Preferences source) =>
+        this with { Zoom = source.Zoom, Mirror = source.Mirror, Light = source.Light, Contrast = source.Contrast, Color = source.Color };
+
+    /// <summary>Whether the two differ only in picture adjustments and settings that never affect the stream.</summary>
+    public bool SameStreamExceptPicture(Preferences other) => StreamPart.WithPicture(other) == other.StreamPart;
+
     public bool IsValid()
     {
         switch (Source)

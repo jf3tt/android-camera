@@ -14,8 +14,9 @@ public sealed record CameraOption(string Key, string Label)
 }
 
 /// <summary>
-/// The settings page. Every change applies immediately (after a short pause while
-/// the user keeps editing), so each setting is a ToggleSwitch, slider or list.
+/// The settings page: the stream and the app. Every change applies immediately (after a short pause while
+/// the user keeps editing), so each setting is a ToggleSwitch, slider or list. The picture adjustments
+/// belong to <see cref="PictureViewModel"/> (the panel next to the preview) and are never changed here.
 /// </summary>
 public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 {
@@ -210,18 +211,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     private static string Capitalize(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
 
-    // ---- Image ----
-
-    public double Zoom { get => _model.Zoom; set => Change(nameof(Zoom), p => p with { Zoom = (int)Math.Round(value) }, nameof(ZoomText)); }
-    public string ZoomText => (_model.Zoom / 100.0).ToString("0.00", CultureInfo.InvariantCulture) + "×";
-    public double Light { get => _model.Light; set => Change(nameof(Light), p => p with { Light = (int)Math.Round(value) }, nameof(LightText)); }
-    public string LightText => _model.Light + "%";
-    public double Contrast { get => _model.Contrast; set => Change(nameof(Contrast), p => p with { Contrast = (int)Math.Round(value) }, nameof(ContrastText)); }
-    public string ContrastText => _model.Contrast + "%";
-    public double Color { get => _model.Color; set => Change(nameof(Color), p => p with { Color = (int)Math.Round(value) }, nameof(ColorText)); }
-    public string ColorText => _model.Color + "%";
-    public bool Mirror { get => _model.Mirror; set => Change(nameof(Mirror), p => p with { Mirror = value }); }
-
     // ---- App ----
 
     public bool CloseToTray { get => _model.CloseToTray; set => Change(nameof(CloseToTray), p => p with { CloseToTray = value }); }
@@ -271,7 +260,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     /// <summary>Applies the current values now. Invalid values (an unfinished address) are not applied.</summary>
     public async Task ApplyNowAsync()
     {
-        var model = _model;
+        var model = _model.WithPicture(_session.Current); // the picture panel owns those
         _dirty = false;
         if (!model.IsValid())
         {
@@ -281,7 +270,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         }
         try
         {
-            await _session.ApplyAsync(model);
+            // Merged into the settings as they are when applied, so a picture change made meanwhile is kept.
+            await _session.UpdateAsync(current => model.WithPicture(current));
             Error = "";
         }
         catch (Exception e) when (e is CameraException or IOException or UnauthorizedAccessException or System.Security.SecurityException)
@@ -290,12 +280,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>Returns every setting to its default and applies them.</summary>
+    /// <summary>Returns every setting on this page to its default and applies them; the picture adjustments are kept.</summary>
     [RelayCommand]
     private async Task ResetAsync()
     {
         _pending?.Cancel();
-        LoadFrom(Preferences.Defaults);
+        LoadFrom(Preferences.Defaults.WithPicture(_session.Current));
         await ApplyNowAsync();
     }
 
@@ -304,6 +294,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         if (_disposed) return;
         // A pushed state (after our own apply, or a change made in the tray) must not overwrite an edit that is not applied yet.
         if (s.Settings is not null && !_dirty && s.Settings != _model) LoadFrom(s.Settings);
+        else if (s.Settings is not null) _model = _model.WithPicture(s.Settings); // keep the picture part current without touching an edit
         if (s.Cameras is not null && !ReferenceEquals(s.Cameras, _cameraList))
         {
             _cameraList = s.Cameras;

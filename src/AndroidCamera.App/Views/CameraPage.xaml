@@ -6,7 +6,146 @@
     xmlns:local="using:AndroidCamera.App.Views"
     xmlns:controls="using:CommunityToolkit.WinUI.Controls"
     NavigationCacheMode="Required">
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
+    <Page.Resources>
+        <!-- One group of the picture panel: a card with a heading above it. -->
+        <Style x:Key="PanelGroupStyle" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="12,8,12,8" />
+        </Style>
+        <Style x:Key="PanelHeadingStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+            <Setter Property="Margin" Value="1,12,0,4" />
+            <Setter Property="AutomationProperties.HeadingLevel" Value="Level2" />
+        </Style>
+        <Style x:Key="PanelValueStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </Page.Resources>
+
+    <!-- The picture panel sits to the right of the preview; in a narrow window it slides over it instead. -->
+    <SplitView x:Name="Split" PanePlacement="Right" DisplayMode="Inline" IsPaneOpen="True" OpenPaneLength="320"
+               PaneBackground="{ThemeResource LayerFillColorDefaultBrush}">
+        <SplitView.Pane>
+            <Grid x:Name="PicturePane" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1,0,0,0"
+                  AutomationProperties.Name="Picture" AutomationProperties.LandmarkType="Custom">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <Grid Padding="16,12,8,4" ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Picture" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center"
+                               AutomationProperties.HeadingLevel="Level1" />
+                    <Button Grid.Column="1" Width="32" Height="32" Padding="0" Background="Transparent" BorderBrush="Transparent"
+                            Click="OnClosePane" ToolTipService.ToolTip="Hide picture controls" AutomationProperties.Name="Hide picture controls">
+                        <FontIcon Glyph="&#xE89F;" FontSize="16" />
+                    </Button>
+                </Grid>
+
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
+                    <StackPanel Padding="16,0,16,16" Spacing="4">
+                        <TextBlock Text="Changes apply to the picture right away and are saved." TextWrapping="Wrap"
+                                   Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <InfoBar Severity="Error" IsOpen="{x:Bind Picture.HasError, Mode=OneWay}" IsClosable="False"
+                                 Title="Not saved" Message="{x:Bind Picture.Error, Mode=OneWay}" Margin="0,8,0,0" />
+
+                        <!-- Framing -->
+                        <TextBlock Text="Framing" Style="{StaticResource PanelHeadingStyle}" />
+                        <Border Style="{StaticResource PanelGroupStyle}">
+                            <StackPanel Spacing="4">
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon Glyph="&#xE71E;" FontSize="16" />
+                                    <TextBlock Grid.Column="1" Text="Digital zoom" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Text="{x:Bind Picture.ZoomText, Mode=OneWay}" Style="{StaticResource PanelValueStyle}" />
+                                </Grid>
+                                <Slider Minimum="100" Maximum="300" StepFrequency="5" SmallChange="5" LargeChange="25"
+                                        Value="{x:Bind Picture.Zoom, Mode=TwoWay}" AutomationProperties.Name="Digital zoom" />
+                                <Grid ColumnSpacing="12" Margin="0,4,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon Glyph="&#xE7B5;" FontSize="16" />
+                                    <TextBlock Grid.Column="1" Text="Mirror image" VerticalAlignment="Center" />
+                                    <ToggleSwitch Grid.Column="2" IsOn="{x:Bind Picture.Mirror, Mode=TwoWay}" OnContent="" OffContent="" MinWidth="0"
+                                                  Margin="0,0,-12,0" AutomationProperties.Name="Mirror image" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Color -->
+                        <TextBlock Text="Color" Style="{StaticResource PanelHeadingStyle}" />
+                        <Border Style="{StaticResource PanelGroupStyle}">
+                            <StackPanel Spacing="4">
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon Glyph="&#xE706;" FontSize="16" />
+                                    <TextBlock Grid.Column="1" Text="Brightness" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Text="{x:Bind Picture.LightText, Mode=OneWay}" Style="{StaticResource PanelValueStyle}" />
+                                </Grid>
+                                <Slider Minimum="-50" Maximum="50" StepFrequency="1" SmallChange="1" LargeChange="10"
+                                        Value="{x:Bind Picture.Light, Mode=TwoWay}" AutomationProperties.Name="Brightness" />
+                                <Grid ColumnSpacing="12" Margin="0,4,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon Glyph="&#xE790;" FontSize="16" />
+                                    <TextBlock Grid.Column="1" Text="Contrast" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Text="{x:Bind Picture.ContrastText, Mode=OneWay}" Style="{StaticResource PanelValueStyle}" />
+                                </Grid>
+                                <Slider Minimum="50" Maximum="150" StepFrequency="1" SmallChange="1" LargeChange="10"
+                                        Value="{x:Bind Picture.Contrast, Mode=TwoWay}" AutomationProperties.Name="Contrast" />
+                                <Grid ColumnSpacing="12" Margin="0,4,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon Glyph="&#xE7E6;" FontSize="16" />
+                                    <TextBlock Grid.Column="1" Text="Saturation" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Text="{x:Bind Picture.ColorText, Mode=OneWay}" Style="{StaticResource PanelValueStyle}" />
+                                </Grid>
+                                <Slider Minimum="0" Maximum="200" StepFrequency="1" SmallChange="1" LargeChange="10"
+                                        Value="{x:Bind Picture.Color, Mode=TwoWay}" AutomationProperties.Name="Saturation" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <Border Grid.Row="2" Padding="16,12,16,16" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+                    <Button Command="{x:Bind Picture.ResetCommand}" ToolTipService.ToolTip="Return zoom, mirror and colors to their defaults">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE777;" FontSize="16" />
+                            <TextBlock Text="Reset" />
+                        </StackPanel>
+                    </Button>
+                </Border>
+            </Grid>
+        </SplitView.Pane>
+
+    <ScrollViewer x:Name="MainScroll" SizeChanged="OnMainSizeChanged"
+                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
         <Grid x:Name="Body" Padding="24,8,24,24" HorizontalAlignment="Center" RowSpacing="12">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -21,6 +160,7 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="Video monitor" Style="{StaticResource TitleTextBlockStyle}" AutomationProperties.HeadingLevel="Level1" />
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"
@@ -33,6 +173,13 @@
                     </Grid>
                     <TextBlock Text="{x:Bind ViewModel.StateLabel, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}" />
                 </StackPanel>
+                <ToggleButton x:Name="PaneToggle" Grid.Column="2" VerticalAlignment="Center" IsChecked="{x:Bind Split.IsPaneOpen, Mode=TwoWay}"
+                              ToolTipService.ToolTip="Show or hide the picture controls (zoom, mirror, colors)" AutomationProperties.Name="Picture controls">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE8B9;" FontSize="16" />
+                        <TextBlock Text="Picture" />
+                    </StackPanel>
+                </ToggleButton>
             </Grid>
 
             <!-- Errors and reconnects -->
@@ -109,4 +256,5 @@
             </StackPanel>
         </Grid>
     </ScrollViewer>
+    </SplitView>
 </Page>
