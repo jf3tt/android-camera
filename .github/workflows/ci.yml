@@ -17,7 +17,7 @@ concurrency:
 jobs:
   test:
     name: Lint and test
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, wsl]
     steps:
       - uses: actions/checkout@v4
 
@@ -55,7 +55,7 @@ jobs:
   build:
     name: Build Windows executable
     needs: test
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, wsl]
     steps:
       - uses: actions/checkout@v4
 
@@ -92,7 +92,7 @@ jobs:
     name: Publish GitHub release
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, wsl]
     permissions:
       contents: write
     steps:
@@ -102,22 +102,30 @@ jobs:
           merge-multiple: true
 
       - name: Create the release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.ref_name }}
-          REPO: ${{ github.repository }}
-        run: |
-          cat > notes.md <<'NOTES'
-          Windows x64 build of the Go version (virtual camera "Android USB Camera").
-
-          Before you run it:
-          - `ffmpeg.exe` is not included. Put it next to `AndroidCamera.exe`, add it to `PATH` or set `ANDROIDCAMERA_FFMPEG`.
-          - Android: enable USB debugging. adb and scrcpy are embedded.
-          - Needs the Microsoft Edge WebView2 Runtime (part of Windows 11).
-          - Only 64-bit applications see the camera.
-
-          Verify the download with `AndroidCamera.exe.sha256`. See `README.md` for details.
-          NOTES
-          sed -i 's/^          //' notes.md
-          gh release create "$TAG" dist/AndroidCamera.exe dist/AndroidCamera.exe.sha256 dist/README.md \
-            --repo "$REPO" --title "$TAG" --notes-file notes.md --prerelease --verify-tag
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require("fs");
+            const tag = context.ref.replace("refs/tags/", "");
+            const body = [
+              'Windows x64 build of the Go version (virtual camera "Android USB Camera").',
+              "",
+              "Before you run it:",
+              "- `ffmpeg.exe` is not included. Put it next to `AndroidCamera.exe`, add it to `PATH` or set `ANDROIDCAMERA_FFMPEG`.",
+              "- Android: enable USB debugging. adb and scrcpy are embedded.",
+              "- Needs the Microsoft Edge WebView2 Runtime (part of Windows 11).",
+              "- Only 64-bit applications see the camera.",
+              "",
+              "Verify the download with `AndroidCamera.exe.sha256`. See `README.md` for details.",
+            ].join("
+");
+            const { owner, repo } = context.repo;
+            const rel = await github.rest.repos.createRelease({
+              owner, repo, tag_name: tag, name: tag, body, prerelease: true,
+            });
+            for (const name of ["AndroidCamera.exe", "AndroidCamera.exe.sha256", "README.md"]) {
+              await github.rest.repos.uploadReleaseAsset({
+                owner, repo, release_id: rel.data.id, name,
+                data: fs.readFileSync(`dist/${name}`),
+              });
+            }
