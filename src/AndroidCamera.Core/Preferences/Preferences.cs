@@ -82,6 +82,8 @@ public sealed record Preferences
     public int Contrast { get; init; } = 100;
     public int Color { get; init; } = 100;
     public bool Mirror { get; init; }
+    public bool BackgroundBlur { get; init; }
+    public int BlurStrength { get; init; } = 50;
     /// <summary>One of <see cref="WhiteBalanceChoice"/>; Android only.</summary>
     public string WhiteBalance { get; init; } = WhiteBalanceChoice.Auto;
     /// <summary>Colour temperature for <see cref="WhiteBalanceChoice.Manual"/>, in kelvin.</summary>
@@ -118,8 +120,11 @@ public sealed record Preferences
             Focus = source.Focus, FocusPosition = source.FocusPosition,
         };
 
-    /// <summary>Everything the panel next to the preview edits: picture adjustments and the camera's white balance and focus.</summary>
-    public Preferences WithPanel(Preferences source) => WithPicture(source).WithCameraControls(source);
+    /// <summary>Copies picture adjustments, background blur, white balance and focus.</summary>
+    public Preferences WithPanel(Preferences source) => WithPicture(source).WithCameraControls(source) with
+    {
+        BackgroundBlur = source.BackgroundBlur, BlurStrength = source.BlurStrength,
+    };
 
     /// <summary>
     /// These preferences with the source and the video quality taken from <paramref name="source"/>: the device, its address,
@@ -179,7 +184,7 @@ public sealed record Preferences
         return (Lens is "front" or "back") &&
                (FPS is "15" or "24" or "30") &&
                Between(Rate, 2, 16) && Between(Zoom, 100, 300) && Between(Light, -50, 50) &&
-               Between(Contrast, 50, 150) && Between(Color, 0, 200) &&
+               Between(Contrast, 50, 150) && Between(Color, 0, 200) && Between(BlurStrength, 1, 100) &&
                Between(WhiteBalanceKelvin, WhiteBalanceChoice.MinKelvin, WhiteBalanceChoice.MaxKelvin) && Between(FocusPosition, 0, 100);
     }
 

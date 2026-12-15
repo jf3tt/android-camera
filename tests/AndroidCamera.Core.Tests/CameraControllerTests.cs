@@ -107,6 +107,23 @@ public class CameraControllerTests
     }
 
     [Fact]
+    public async Task TogglingBlurKeepsTheSourceAndVirtualCameraOpen()
+    {
+        await using var rig = new CameraRig(Preferences.Defaults, null, CameraRig.StreamFor(-1, null));
+        rig.Camera.RequestStart();
+        await rig.WaitStateAsync(StreamState.Streaming);
+        foreach (var enable in new[] { true, false })
+        {
+            await rig.Camera.UpdateAsync(p => p with { BackgroundBlur = enable, BlurStrength = 80 });
+            var frames = rig.Sink.Frames;
+            await rig.WaitForAsync(() => rig.Sink.Frames > frames + 2, "frames after toggle");
+            Assert.Equal(1, rig.Calls);
+            Assert.Equal(1, rig.Sink.Opens);
+            Assert.Equal(0, rig.Sink.Closed);
+        }
+    }
+
+    [Fact]
     public async Task PictureChangesReachALiveDecoderWithoutRestart()
     {
         FrameOutput? seen = null;

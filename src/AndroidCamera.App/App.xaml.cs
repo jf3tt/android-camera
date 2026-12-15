@@ -85,7 +85,8 @@ public partial class App : Microsoft.UI.Xaml.Application
             var prefs = sp.GetRequiredService<IPreferencesStore>().Load();
             prefs = prefs with { Autostart = sp.GetRequiredService<AutostartRegistration>().IsEnabled() }; // the registry is the source of truth
             return new CameraController(sp.GetRequiredService<IFrameSource>(), sp.GetRequiredService<IFrameSinkFactory>(),
-                sp.GetRequiredService<IPreferencesPersistence>(), sp.GetRequiredService<CameraTiming>(), prefs, sp.GetRequiredService<ILogger<CameraController>>());
+                sp.GetRequiredService<IPreferencesPersistence>(), sp.GetRequiredService<CameraTiming>(), prefs, sp.GetRequiredService<ILogger<CameraController>>(),
+                () => new SelfieSegmenter());
         });
         services.AddSingleton(sp =>
         {

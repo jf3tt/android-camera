@@ -235,16 +235,18 @@ Without the variable the app behaves as usual.
 - Phone card: model, Android version, battery and temperature (warning from 42 °C).
 - Camera list read from the phone (`scrcpy --list-camera-sizes`), with a warning
   when the chosen camera does not offer the selected size or frame rate.
-- Controls panel to the right of the preview (the **Controls** button shows or hides it), in four
+- Controls panel to the right of the preview (the **Controls** button shows or hides it), in five
   collapsible sections that follow the path of the picture:
   - *Source*: the device (Android over USB, iPhone over USB or Wi-Fi), the iPhone stream address,
     and the Android phone camera.
   - *Video quality*: resolution, frame rate and bitrate (Android).
   - *Phone camera* (Android): white balance and focus.
   - *Picture*: digital zoom, mirror, brightness, contrast and saturation.
+  - *Background*: turn on **Blur background** and adjust **Blur strength** while streaming. An offline
+    person mask keeps the subject sharp in the preview and virtual camera. Blur defaults to off and both settings are saved.
 
   *Source* and *Video quality* are set once and start collapsed, with their current values in the
-  header; the other two are adjusted during a call and start open. Everything applies right away
+  header; the remaining sections are adjusted during a call and start open. Everything applies right away
   and is saved. White balance, focus and (with the Media Foundation decoder) the picture change
   without restarting the stream (ffmpeg bakes the picture in at start, so there the stream
   restarts once you stop dragging). The camera, frame rate and bitrate restart the stream; the
@@ -252,7 +254,7 @@ Without the variable the app behaves as usual.
   Camera app) shows the last picture for a moment and then the new stream, and the panel shows
   "Restarting the stream" meanwhile. A new resolution or another kind of device needs a new
   virtual camera, which such an application would not pick up, so those two are locked while an
-  application uses the camera. **Reset picture** returns the last two sections to their defaults.
+  application uses the camera. **Reset picture** restores Phone camera, Picture and Background to their defaults.
   In a window narrower than 880 px the panel opens over the preview instead of beside it.
 - Settings (the gear) hold how the stream behaves and the app: decoder, reconnect, pause when
   unused, tray and autostart. They apply immediately (after a short pause while you keep editing).

@@ -80,6 +80,23 @@ public class PreferencesTests : IDisposable
     public void DefaultsAreValid() => Assert.True(D.IsValid());
 
     [Fact]
+    public void BackgroundPreferencesMigrateAndRoundTrip()
+    {
+        File.WriteAllText(Path.Combine(_dir, "settings.json"), "{\"Rate\":10}");
+        var store = Store("settings.json");
+        var legacy = store.Load();
+        Assert.False(legacy.BackgroundBlur);
+        Assert.Equal(50, legacy.BlurStrength);
+        var changed = legacy with { BackgroundBlur = true, BlurStrength = 75 };
+        Assert.Equal(legacy, changed.WithPanel(legacy));
+        Assert.True(changed.SameStreamExceptPanel(legacy));
+        Assert.False((changed with { BlurStrength = 0 }).IsValid());
+        Assert.False((changed with { BlurStrength = 101 }).IsValid());
+        store.Save(changed);
+        Assert.Equal(changed, store.Load());
+    }
+
+    [Fact]
     public void DecoderDefaultsToAutoAndRestartsTheStreamWhenChanged()
     {
         Assert.Equal(DecoderChoice.Auto, D.Decoder);

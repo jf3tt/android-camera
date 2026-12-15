@@ -53,6 +53,9 @@ public sealed partial class PictureViewModel : ObservableObject, IDisposable
     public string ZoomText => (_model.Zoom / 100.0).ToString("0.00", CultureInfo.InvariantCulture) + "×";
     public bool Mirror { get => _model.Mirror; set => Change(nameof(Mirror), p => p with { Mirror = value }); }
 
+    public bool BackgroundBlur { get => _model.BackgroundBlur; set => Change(nameof(BackgroundBlur), p => p with { BackgroundBlur = value }); }
+    public double BlurStrength { get => _model.BlurStrength; set => Change(nameof(BlurStrength), p => p with { BlurStrength = Clamp(value, 1, 100) }); }
+
     // ---- Color ----
 
     public double Light { get => _model.Light; set => Change(nameof(Light), p => p with { Light = Clamp(value, LightMin, LightMax) }, nameof(LightText)); }

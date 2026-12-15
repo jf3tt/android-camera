@@ -81,13 +81,14 @@ public sealed class CameraController : IAsyncDisposable
     public CameraCapabilities? Capabilities => Volatile.Read(ref _capabilities);
 
     public CameraController(IFrameSource source, IFrameSinkFactory sinks, IPreferencesPersistence persistence,
-        CameraTiming timing, Preferences initial, ILogger<CameraController> log)
+        CameraTiming timing, Preferences initial, ILogger<CameraController> log, Func<Video.IPersonSegmenter>? createSegmenter = null)
     {
         _source = source;
         _sinks = sinks;
         _persistence = persistence;
         _timing = timing;
         _settings = initial;
+        CreateSegmenter = createSegmenter;
         _log = log;
         _worker = Task.Run(WorkerAsync);
     }
@@ -106,6 +107,8 @@ public sealed class CameraController : IAsyncDisposable
     public long BytesIn => Interlocked.Read(ref _bytesIn);
     public ConsumerState Consumer => (ConsumerState)Volatile.Read(ref _consumer);
     internal CameraTiming Timing => _timing;
+    internal Func<Video.IPersonSegmenter>? CreateSegmenter { get; }
+    internal ILogger Log => _log;
 
     public void RequestStart() => Enqueue(StartAsync);
     public void RequestStop() => Enqueue(StopAsync);
@@ -425,6 +428,7 @@ public sealed class CameraController : IAsyncDisposable
             finally
             {
                 Interlocked.CompareExchange(ref _output, null, output);
+                await output.ReleaseBlurAsync().ConfigureAwait(false);
             }
             await srcCts.CancelAsync().ConfigureAwait(false);
             if (idleWatcher is not null) await idleWatcher.ConfigureAwait(false);
@@ -459,6 +463,8 @@ public sealed class FrameOutput
 {
     private readonly CameraController _camera;
     private readonly IFrameSink _sink;
+    private Video.BackgroundBlur? _blur;
+    internal ValueTask ReleaseBlurAsync() => _blur?.DisposeAsync() ?? ValueTask.CompletedTask;
     private long _nextPreview;
     private bool _started;
 
@@ -506,6 +512,10 @@ public sealed class FrameOutput
     /// <summary>Passes one BGR24 frame to the virtual camera and updates the statistics and the preview.</summary>
     public void Deliver(ReadOnlySpan<byte> frame)
     {
+        var settings = Settings;
+        if (_blur == null && settings.BackgroundBlur && _camera.CreateSegmenter is { } create)
+            _blur = new Video.BackgroundBlur(Size, create, _camera.Log);
+        if (_blur != null) frame = _blur.Process(frame, settings);
         _sink.Send(frame);
         var now = System.Diagnostics.Stopwatch.GetTimestamp();
         Thumbnail? preview = null;
