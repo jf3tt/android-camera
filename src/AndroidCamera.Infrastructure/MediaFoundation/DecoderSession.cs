@@ -149,8 +149,9 @@ internal sealed unsafe class DecoderSession : IDisposable
             _bufferHeight = (int)h;
             _stride = (int)MediaFactory.MFGetAttributeUInt32(type, MfMtDefaultStride, (uint)w);
             if (_stride <= 0) _stride = _bufferWidth;
-            _bt709 = MediaFactory.MFGetAttributeUInt32(type, MfMtYuvMatrix, 0) == 2; // MFVideoTransferMatrix_BT709
+            _bt709 = MediaFactory.MFGetAttributeUInt32(type, MfMtYuvMatrix, 0) == (uint)VideoTransferMatrix.Bt709;
             type.Dispose();
+            foreach (var view in _inputViews.Values) view.Dispose();
             _inputViews.Clear();
             _configuredOnce = false;
             return;

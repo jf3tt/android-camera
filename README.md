@@ -130,8 +130,9 @@ The view models have no UI types (the preview is a reduced BGR frame that the pa
 dotnet test AndroidCamera.sln -c Release
 ```
 
-The decoder and virtual camera tests need `ffmpeg.exe` (set `ANDROIDCAMERA_FFMPEG` or put it on
-`PATH`) and return early without it.
+The software Media Foundation integration test includes an encoded H.264 picture and runs without
+ffmpeg. Tests that generate longer clips or exercise the ffmpeg fallback need `ffmpeg.exe`
+(set `ANDROIDCAMERA_FFMPEG` or put it on `PATH`).
 
 ## Media Foundation decoder
 
