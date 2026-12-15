@@ -81,8 +81,7 @@ public static class Program
                 return 0;
             }
 
-            var filterDll = FilterRegistration.FromEmbedded().Install(paths.Base);
-            var startup = new StartupContext(paths, scrcpy, filterDll, StartHidden: mode == "--tray");
+            var startup = new StartupContext(paths, scrcpy, StartHidden: mode == "--tray");
             Microsoft.UI.Xaml.Application.Start(p =>
             {
                 var queue = DispatcherQueue.GetForCurrentThread();
@@ -122,7 +121,7 @@ public static class Program
 }
 
 /// <summary>What startup resolved before the UI exists.</summary>
-public sealed record StartupContext(AppPaths Paths, ScrcpyLocation Scrcpy, string FilterDll, bool StartHidden);
+public sealed record StartupContext(AppPaths Paths, ScrcpyLocation Scrcpy, bool StartHidden);
 
 internal static class LogSetup
 {

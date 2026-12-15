@@ -39,8 +39,15 @@
     <ProjectReference Include="..\AndroidCamera.ViewModels\AndroidCamera.ViewModels.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <PackageDownload Include="Microsoft.Windows.ImplementationLibrary" Version="[1.0.260126.7]" />
+    <Content Include="..\AndroidCamera.VirtualCamera\bin\x64\Release\AndroidCameraSource.dll" Link="AndroidCameraSource.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\scripts\install-virtual-camera.ps1" Link="install-virtual-camera.ps1" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\AndroidCamera.VirtualCamera\LICENSE-Microsoft.txt" Link="LICENSE-CameraSource.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\AppIcon.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <Target Name="BuildCameraSource" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\..\scripts\build-virtual-camera.ps1&quot; -WilInclude &quot;$(NuGetPackageRoot)\microsoft.windows.implementationlibrary\1.0.260126.7\include&quot;" />
+  </Target>
   <!-- The Windows App SDK metapackage also brings its AI, ML and Widgets components (onnxruntime.dll and DirectML.dll alone are
        about 40 MB). This app does not use them, so they are left out of the published folder. -->
   <Target Name="DropUnusedWindowsAppSdkComponents" AfterTargets="ComputeResolvedFilesToPublishList">

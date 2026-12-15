@@ -12,11 +12,12 @@ public interface IFrameSink : IDisposable
     bool IsConnected { get; }
 }
 
-/// <summary>Opens the virtual camera. Stage 3 replaces the DirectShow filter with MFCreateVirtualCamera behind this interface.</summary>
+/// <summary>Opens the virtual camera for an output size and phone source.</summary>
 public interface IFrameSinkFactory
 {
     /// <exception cref="CameraException">The camera is in use by another instance.</exception>
     IFrameSink Open(FrameSize size);
+    IFrameSink Open(FrameSize size, string source) => Open(size);
 }
 
 /// <summary>Streams frames from a phone into <see cref="FrameOutput"/> until cancelled or the stream fails.</summary>
