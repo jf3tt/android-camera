@@ -11,7 +11,9 @@ Mica, the system theme and accent colour, `NavigationView`, settings cards, `Inf
 for errors, a tray icon with a native menu. The design follows
 [`docs/ui-win11-guidelines.md`](docs/ui-win11-guidelines.md).
 
-![Main window: live preview with the controls panel](docs/images/app-main.png)
+![Main window: live preview with the controls panel (Source, Video quality, Phone camera, Picture, Background)](docs/images/app-main.png)
+
+![Background blur on, from the Background section of the controls panel](docs/images/background-blur.png)
 
 | Narrow window: the controls panel opens over the preview | Settings |
 |---|---|
@@ -146,7 +148,8 @@ from `docs/release-notes/<tag>.md`. Both workflows install Inno Setup on the run
 - `ffmpeg.exe`, only for an iPhone and as the fallback decoder (Settings → Decoder). The Android
   path works without it. It is looked up in `%ANDROIDCAMERA_FFMPEG%`, next to `AndroidCamera.exe`,
   inside the bundle, then on `PATH`.
-- Android: USB debugging enabled. The bundled adb is used unless `%ADB%` points to another one.
+- Android: Android 12 or later (scrcpy cannot stream the camera of an older phone; the controls panel says so
+  when such a phone is connected) and USB debugging enabled. The bundled adb is used unless `%ADB%` points to another one.
 - iPhone over USB: the Apple Mobile Device Service (iTunes or Apple Devices).
 
 ### Windows 11 camera setup
