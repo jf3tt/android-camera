@@ -50,7 +50,22 @@ artifact `AndroidCamera-win-x64-<commit>` (kept 30 days) together with a SHA-256
 
 ### Windows 11 camera setup
 
-From the built app folder, run `.\install-virtual-camera.ps1` once in elevated 64-bit PowerShell. It copies the x64 COM source into Program Files and registers its CLSID in HKLM so Windows Camera Frame Server can load it. To update the source, stop streaming and rerun the installer from the new build. To remove the registration and DLLs, close camera clients and use `.\install-virtual-camera.ps1 -Uninstall`.
+Administrator rights are needed once, for the installer; the app itself never asks for them.
+
+1. Open 64-bit PowerShell as administrator in the built or published app folder (it contains
+   `AndroidCamera.exe`, `AndroidCameraSource.dll` and `install-virtual-camera.ps1`).
+2. Run `powershell -ExecutionPolicy Bypass -File .\install-virtual-camera.ps1`. It copies the x64 COM
+   source to `%ProgramFiles%\Android USB Camera\MediaSource\AndroidCameraSource-<sha256>.dll` and
+   registers CLSID `{CE5284AF-13F1-45AC-B1BD-57883B5CED8A}` in HKLM so Windows Camera Frame Server
+   (which runs as a service and cannot load DLLs from a user folder) can load it.
+3. Close the elevated window and start `AndroidCamera.exe` normally.
+
+Without the registration, starting the Android stream shows an error asking for step 2. To update the
+source, rerun the installer from the new build: each build gets its own file name, so a copy that Frame
+Server still has loaded is never overwritten. To remove everything, exit the app and close camera
+clients, then run `.\install-virtual-camera.ps1 -Uninstall` as administrator. It deletes the HKLM
+registration, all installed DLL copies and the empty folders; if Frame Server still holds a DLL it says
+so (close camera apps or `Restart-Service FrameServer -Force`, then run it again).
 
 Run the app with ordinary user permissions. Starting Android capture creates a CurrentUser, Session camera. Stopping the stream or exiting releases it. Camera privacy settings must allow desktop apps to access the camera. The source exposes the selected 720p or 1080p size as NV12 at 30 fps. Frame Server can share the stream with compatible clients. [Microsoft API requirements](https://learn.microsoft.com/windows/win32/api/mfvirtualcamera/nf-mfvirtualcamera-mfcreatevirtualcamera)
 
@@ -159,6 +174,22 @@ refuse the stream and silently fall back to software decoding, so the SPS is rew
 
 ## Known limitations
 
+- Windows 11 virtual camera (checked with a Redmi 9T (M2010J19SY, Android 16) on Windows 11 build 26300,
+  app started without elevation): the built-in Camera app and a second MediaCapture client receive
+  1920x1080 at 30 fps at the same time. Stop, Start, killing the process and disconnecting the phone
+  leave nothing behind:
+  - **Stop** removes the device within about a second, even while a client is streaming, and the app
+    stays responsive; **Start** recreates it with the same device id.
+  - When the app **exits or is killed**, Windows removes the session camera with the process, also
+    while the Camera app is streaming from it.
+  - While the **phone is disconnected** the camera stays and shows the last picture; the stream
+    resumes by itself once adb sees the phone again.
+  - A client that was streaming when the device disappeared does not reattach on its own. The Camera
+    app, for instance, falls back to another camera: choose Android USB Camera again with
+    "Change camera".
+- The Windows 11 camera exists only while the app streams (a session camera tied to the process); it
+  is not visible to other users or sessions and needs Windows 11 (build 22000) or newer. Registering
+  the source needs administrator rights once.
 - Only 64-bit applications see the camera: there is no 32-bit filter build.
 - The tray menu is the native Win32 popup (through H.NotifyIcon): it follows the system theme but
   cannot show the default command in bold.

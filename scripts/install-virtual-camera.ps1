@@ -1,15 +1,24 @@
 # Run once in elevated, 64-bit PowerShell from the built application directory.
+# -Uninstall removes the registration and every installed copy of the source DLL.
 #Requires -RunAsAdministrator
 param([switch]$Uninstall)
 $ErrorActionPreference = 'Stop'
 if (![Environment]::Is64BitProcess) { throw 'Use 64-bit PowerShell.' }
-$directory = Join-Path $env:ProgramFiles 'Android USB Camera\MediaSource'
+$root = Join-Path $env:ProgramFiles 'Android USB Camera'
+$directory = Join-Path $root 'MediaSource'
 $classKey = 'HKLM:\SOFTWARE\Classes\CLSID\{CE5284AF-13F1-45AC-B1BD-57883B5CED8A}'
 if ($Uninstall) {
+    if (Get-Process AndroidCamera -ErrorAction SilentlyContinue) { throw 'Exit AndroidCamera.exe first.' }
     if (Test-Path $classKey) { Remove-Item -LiteralPath $classKey -Recurse }
     if (Test-Path $directory) {
-        Get-ChildItem -LiteralPath $directory -Filter 'AndroidCameraSource-*.dll' -File | Remove-Item
+        foreach ($dll in Get-ChildItem -LiteralPath $directory -Filter 'AndroidCameraSource-*.dll' -File) {
+            try { Remove-Item -LiteralPath $dll.FullName }
+            catch { throw "Windows Camera Frame Server still holds $($dll.Name). Close camera apps, run 'Restart-Service FrameServer -Force' or restart Windows, then run -Uninstall again." }
+        }
+        if (!(Get-ChildItem -LiteralPath $directory -Force)) { Remove-Item -LiteralPath $directory }
     }
+    if ((Test-Path $root) -and !(Get-ChildItem -LiteralPath $root -Force)) { Remove-Item -LiteralPath $root }
+    Write-Output 'Unregistered the Android USB Camera source.'
     return
 }
 $source = Join-Path $PSScriptRoot 'AndroidCameraSource.dll'

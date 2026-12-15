@@ -41,7 +41,7 @@
   <ItemGroup>
     <PackageDownload Include="Microsoft.Windows.ImplementationLibrary" Version="[1.0.260126.7]" />
     <Content Include="..\AndroidCamera.VirtualCamera\bin\x64\Release\AndroidCameraSource.dll" Link="AndroidCameraSource.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="..\..\scripts\install-virtual-camera.ps1" Link="install-virtual-camera.ps1" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\scripts\install-virtual-camera.ps1" Link="install-virtual-camera.ps1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\AndroidCamera.VirtualCamera\LICENSE-Microsoft.txt" Link="LICENSE-CameraSource.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\AppIcon.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
