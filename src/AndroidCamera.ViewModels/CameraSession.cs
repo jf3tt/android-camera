@@ -32,7 +32,16 @@ public sealed class CameraSession : IAsyncDisposable
         _ui = ui;
         _monitor.PictureWanted = () => IsWindowVisible() && Volatile.Read(ref _pictureInFlight) == 0;
         _monitor.Updated += OnMonitorUpdated;
+        _camera.CapabilitiesChanged += OnCapabilitiesChanged;
     }
+
+    /// <summary>What the phone camera supports, once a stream has reported it.</summary>
+    public CameraCapabilities? Capabilities => _camera.Capabilities;
+
+    /// <summary>Raised on the UI thread when <see cref="Capabilities"/> changes.</summary>
+    public event Action? CapabilitiesChanged;
+
+    private void OnCapabilitiesChanged() => _ui.Post(() => CapabilitiesChanged?.Invoke());
 
     /// <summary>Whether the main window shows the preview; a hidden window gets no pictures at all.</summary>
     public Func<bool> IsWindowVisible { get; set; } = () => true;
@@ -104,6 +113,7 @@ public sealed class CameraSession : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _notices.FellBackToFFmpeg -= OnFellBack;
+        _camera.CapabilitiesChanged -= OnCapabilitiesChanged;
         _monitor.Updated -= OnMonitorUpdated;
         await _monitor.DisposeAsync().ConfigureAwait(false); // stops pushing before the UI goes away
         await _phone.DisposeAsync().ConfigureAwait(false);

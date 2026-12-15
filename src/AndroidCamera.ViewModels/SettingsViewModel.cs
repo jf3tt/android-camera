@@ -15,8 +15,8 @@ public sealed record CameraOption(string Key, string Label)
 
 /// <summary>
 /// The settings page: the stream and the app. Every change applies immediately (after a short pause while
-/// the user keeps editing), so each setting is a ToggleSwitch, slider or list. The picture adjustments
-/// belong to <see cref="PictureViewModel"/> (the panel next to the preview) and are never changed here.
+/// the user keeps editing), so each setting is a ToggleSwitch, slider or list. The picture adjustments and the
+/// camera's white balance and focus belong to <see cref="PictureViewModel"/> (the panel next to the preview) and are never changed here.
 /// </summary>
 public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 {
@@ -31,12 +31,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public static readonly IReadOnlyList<string> DecoderLabels = ["Automatic (Media Foundation, ffmpeg as fallback)", "Media Foundation (hardware)", "ffmpeg"];
     private static readonly string[] DecoderKeys = [DecoderChoice.Auto, DecoderChoice.MediaFoundation, DecoderChoice.FFmpeg];
 
-    public static readonly IReadOnlyList<string> WhiteBalanceLabels =
-        ["Automatic", "Lock after start", "Daylight", "Cloudy", "Incandescent", "Fluorescent"];
-    private static readonly string[] WhiteBalanceKeys =
-        [WhiteBalanceChoice.Auto, WhiteBalanceChoice.Lock, WhiteBalanceChoice.Daylight, WhiteBalanceChoice.Cloudy, WhiteBalanceChoice.Incandescent, WhiteBalanceChoice.Fluorescent];
-    public static readonly IReadOnlyList<string> FocusLabels = ["Continuous", "Lock after start"];
-    private static readonly string[] FocusKeys = [FocusChoice.Continuous, FocusChoice.Lock];
 
     private readonly CameraSession _session;
     private readonly TimeSpan _delay;
@@ -119,26 +113,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         {
             if (value < 0 || value >= DecoderKeys.Length) return;
             Change(nameof(DecoderIndex), p => p with { Decoder = DecoderKeys[value] });
-        }
-    }
-
-    public int WhiteBalanceIndex
-    {
-        get => Math.Max(0, Array.IndexOf(WhiteBalanceKeys, _model.WhiteBalance));
-        set
-        {
-            if (value < 0 || value >= WhiteBalanceKeys.Length) return;
-            Change(nameof(WhiteBalanceIndex), p => p with { WhiteBalance = WhiteBalanceKeys[value] });
-        }
-    }
-
-    public int FocusIndex
-    {
-        get => Math.Max(0, Array.IndexOf(FocusKeys, _model.Focus));
-        set
-        {
-            if (value < 0 || value >= FocusKeys.Length) return;
-            Change(nameof(FocusIndex), p => p with { Focus = FocusKeys[value] });
         }
     }
 
@@ -286,7 +260,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     /// <summary>Applies the current values now. Invalid values (an unfinished address) are not applied.</summary>
     public async Task ApplyNowAsync()
     {
-        var model = _model.WithPicture(_session.Current); // the picture panel owns those
+        var model = _model.WithPanel(_session.Current); // the panel next to the preview owns those
         _dirty = false;
         if (!model.IsValid())
         {
@@ -297,7 +271,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         try
         {
             // Merged into the settings as they are when applied, so a picture change made meanwhile is kept.
-            await _session.UpdateAsync(current => model.WithPicture(current));
+            await _session.UpdateAsync(current => model.WithPanel(current));
             Error = "";
         }
         catch (Exception e) when (e is CameraException or IOException or UnauthorizedAccessException or System.Security.SecurityException)
@@ -311,7 +285,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private async Task ResetAsync()
     {
         _pending?.Cancel();
-        LoadFrom(Preferences.Defaults.WithPicture(_session.Current));
+        LoadFrom(Preferences.Defaults.WithPanel(_session.Current));
         await ApplyNowAsync();
     }
 
@@ -320,7 +294,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         if (_disposed) return;
         // A pushed state (after our own apply, or a change made in the tray) must not overwrite an edit that is not applied yet.
         if (s.Settings is not null && !_dirty && s.Settings != _model) LoadFrom(s.Settings);
-        else if (s.Settings is not null) _model = _model.WithPicture(s.Settings); // keep the picture part current without touching an edit
+        else if (s.Settings is not null) _model = _model.WithPanel(s.Settings); // keep the panel part current without touching an edit
         if (s.Cameras is not null && !ReferenceEquals(s.Cameras, _cameraList))
         {
             _cameraList = s.Cameras;
