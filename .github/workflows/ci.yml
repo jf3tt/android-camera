@@ -117,8 +117,7 @@ jobs:
               "- Only 64-bit applications see the camera.",
               "",
               "Verify the download with `AndroidCamera.exe.sha256`. See `README.md` for details.",
-            ].join("
-");
+            ].join("\n");
             const { owner, repo } = context.repo;
             const rel = await github.rest.repos.createRelease({
               owner, repo, tag_name: tag, name: tag, body, prerelease: true,
