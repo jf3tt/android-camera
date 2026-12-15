@@ -18,7 +18,6 @@ internal sealed unsafe class DecoderSession : IDisposable
     private static readonly Guid MfSaD3d11Aware = new("206b4fc8-fcf9-4c51-afe3-9764369e33a0");
     private static readonly Guid MfSaD3d11BindFlags = new("eacf97ad-065c-4408-bee3-fdcbfd128be2");
     private static readonly Guid MfMtYuvMatrix = new("3e23d450-2c75-4d25-a00e-b91670d12327");
-    private static readonly Guid MfMtNominalRange = new("c21b8ee5-b956-4071-8daf-325edf5cab11");
     private static readonly Guid MfMtDefaultStride = new("644b4e48-1e02-4516-b0eb-c01ca9d49ac6");
     private const uint NeedMoreInput = 0xC00D6D72, StreamChange = 0xC00D6D61;
     private const int ProvidesSamples = 0x100, CanProvideSamples = 0x200;
