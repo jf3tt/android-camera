@@ -2,8 +2,8 @@ namespace AndroidCamera.Core.Video;
 
 /// <summary>
 /// Converts decoded NV12 pictures to the BGR24 frames the virtual camera takes, on the CPU: crop (zoom), scale to fit with
-/// letterboxing, mirror, brightness, contrast and saturation. Used when the GPU path is unavailable; BT.601 limited range
-/// unless told otherwise, like ffmpeg for untagged streams.
+/// letterboxing, mirror, brightness, contrast and saturation. Used when the GPU path is unavailable. The colour space is the
+/// stream's (<see cref="YuvColorSpace"/>), so the CPU path converts exactly like the GPU path and ffmpeg.
 /// </summary>
 public sealed class Nv12Converter
 {
@@ -22,7 +22,7 @@ public sealed class Nv12Converter
     /// <param name="uv">Interleaved chroma plane (half height).</param>
     /// <param name="bgr24">Destination of <c>outputWidth × outputHeight × 3</c> bytes.</param>
     public void Convert(ReadOnlyMemory<byte> y, int yStride, ReadOnlyMemory<byte> uv, int uvStride, int srcWidth, int srcHeight,
-        PictureSettings settings, bool bt709, Memory<byte> bgr24)
+        PictureSettings settings, YuvColorSpace color, Memory<byte> bgr24)
     {
         if (bgr24.Length < _outW * _outH * 3) throw new ArgumentException("destination is too small", nameof(bgr24));
         bgr24.Span[..(_outW * _outH * 3)].Clear();
@@ -41,10 +41,7 @@ public sealed class Nv12Converter
             (_lastSrcW, _lastSrcH, _lastSettings) = (srcWidth, srcHeight, settings);
         }
 
-        // Fixed-point coefficients (16.16).
-        int cY = 76309, cRv, cGu, cGv, cBu;
-        if (bt709) { cRv = 117489; cGu = 13975; cGv = 34925; cBu = 138438; }
-        else { cRv = 104597; cGu = 25675; cGv = 53279; cBu = 132201; }
+        var (cY, yOffset, cRv, cGu, cGv, cBu) = Coefficients(color);
 
         var adjust = settings.HasColorAdjustment;
         double contrast = settings.Contrast / 100.0, brightness = settings.Light / 100.0, saturation = settings.Color / 100.0;
@@ -63,7 +60,7 @@ public sealed class Nv12Converter
             for (var dx = 0; dx < dest.Width; dx++, o += 3)
             {
                 var sx = xMap[dx];
-                var yy = ys[yRow + sx] - 16;
+                var yy = ys[yRow + sx] - yOffset;
                 var ui = uvRow + (sx & ~1);
                 int u = uvs[ui] - 128, v = uvs[ui + 1] - 128;
                 var yc = cY * yy;
@@ -87,4 +84,16 @@ public sealed class Nv12Converter
             }
         });
     }
+
+    /// <summary>
+    /// Fixed-point (16.16) YCbCr to RGB coefficients: luma scale and offset, then Cr→R, Cb→G, Cr→G, Cb→B. Limited range stretches
+    /// 16-235 luma and 16-240 chroma to 0-255; full range takes the samples as they are.
+    /// </summary>
+    internal static (int Y, int YOffset, int Rv, int Gu, int Gv, int Bu) Coefficients(YuvColorSpace color) => color switch
+    {
+        { Bt709: false, FullRange: false } => (76309, 16, 104597, 25675, 53279, 132201),
+        { Bt709: true, FullRange: false } => (76309, 16, 117489, 13975, 34925, 138438),
+        { Bt709: false, FullRange: true } => (65536, 0, 91881, 22554, 46802, 116130),
+        _ => (65536, 0, 103206, 12277, 30679, 121609),
+    };
 }

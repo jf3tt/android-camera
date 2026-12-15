@@ -124,11 +124,19 @@ public sealed class MediaFoundationDecoder(ILogger<MediaFoundationDecoder> log) 
                 if (packet.IsConfig)
                 {
                     config = packet.Data;
-                    if (SpsInfo.TryParse(H264.FindNal(packet.Data, H264.NalSps), out var sps) && session is not null && (sps.Width != session.Width || sps.Height != session.Height))
+                    if (SpsInfo.TryParse(H264.FindNal(packet.Data, H264.NalSps), out var sps) && session is not null)
                     {
-                        log.LogInformation("The picture size changed to {Width}x{Height}; restarting the decoder", sps.Width, sps.Height);
-                        session.Dispose();
-                        session = null;
+                        if (sps.Width != session.Width || sps.Height != session.Height)
+                        {
+                            log.LogInformation("The picture size changed to {Width}x{Height}; restarting the decoder", sps.Width, sps.Height);
+                            session.Dispose();
+                            session = null;
+                        }
+                        else if (sps.Color != session.ColorSpace)
+                        {
+                            log.LogInformation("The stream's colour space changed to {Color}", sps.Color);
+                            session.ColorSpace = sps.Color;
+                        }
                     }
                     continue;
                 }
@@ -137,10 +145,11 @@ public sealed class MediaFoundationDecoder(ILogger<MediaFoundationDecoder> log) 
                 {
                     if (config is null) continue; // wait for the parameter sets
                     int w = sessionSize.Width, h = sessionSize.Height;
-                    if (SpsInfo.TryParse(H264.FindNal(config, H264.NalSps), out var sps)) (w, h) = (sps.Width, sps.Height);
-                    session = DecoderSession.Create(w, h, outSize, log);
+                    var color = YuvColorSpace.Default;
+                    if (SpsInfo.TryParse(H264.FindNal(config, H264.NalSps), out var sps)) (w, h, color) = (sps.Width, sps.Height, sps.Color);
+                    session = DecoderSession.Create(w, h, outSize, log, color);
                     LastMode = session.Description;
-                    log.LogInformation("Media Foundation decoder: {Mode}, {Width}x{Height}", session.Description, w, h);
+                    log.LogInformation("Media Foundation decoder: {Mode}, {Width}x{Height}, {Color}", session.Description, w, h, color);
                     packetsWithoutOutput = 0;
                 }
 

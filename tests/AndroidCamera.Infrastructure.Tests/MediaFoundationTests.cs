@@ -280,4 +280,100 @@ public class MediaFoundationTests
         // The failing stand-in showed nothing; ffmpeg starts at the last key frame (picture 30 of 90) and loses no picture after it.
         Assert.True(sink.Count >= 58, $"frames: {sink.Count}");
     }
+
+    // ---- colour space ----
+
+    /// <summary>Y 140, Cb 110, Cr 150 (a warm tone) and its RGB under each colour space, from the BT.601/BT.709 equations.</summary>
+    private const byte ToneY = 140, ToneCb = 110, ToneCr = 150;
+
+    public static TheoryData<bool, bool, int?, int, int, int> ToneByVui => new()
+    {
+        // hardware, full range, VUI matrix (null: no VUI at all), expected R, G, B
+        { false, false, null, 179, 134, 108 },
+        { false, false, 1, 184, 136, 106 },
+        { false, true, 6, 171, 130, 108 },
+        { false, true, 1, 175, 133, 107 },
+        { true, false, null, 179, 134, 108 },
+        { true, false, 1, 184, 136, 106 },
+        { true, true, 6, 171, 130, 108 },
+        { true, true, 1, 175, 133, 107 },
+    };
+
+    private static (int R, int G, int B) Centre(byte[] frame, FrameSize size)
+    {
+        var o = (size.Height / 2 * size.Width + size.Width / 2) * 3;
+        return (frame[o + 2], frame[o + 1], frame[o]);
+    }
+
+    private static void AssertTone((int R, int G, int B) actual, int r, int g, int b, int tolerance, string what)
+    {
+        Assert.True(Math.Abs(actual.R - r) <= tolerance && Math.Abs(actual.G - g) <= tolerance && Math.Abs(actual.B - b) <= tolerance,
+            $"{what}: got RGB {actual}, expected ({r}, {g}, {b}) ± {tolerance}");
+    }
+
+    /// <summary>
+    /// The stream's VUI decides the matrix and range on both paths, the same for every picture of the stream: the regression for
+    /// pictures whose tint depended on what the decoder's output type happened to report.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ToneByVui))]
+    public void DecodesKnownSamplesWithTheColourSpaceOfTheVui(bool hardware, bool fullRange, int? matrix, int r, int g, int b)
+    {
+        if (!new MediaFoundationDecoder(NullLogger<MediaFoundationDecoder>.Instance).IsSupported) return;
+        MediaFoundationDecoder.EnsureStarted();
+        const int w = 320, h = 240;
+        (bool, int?)? vui = matrix is null && !fullRange ? null : (fullRange, matrix);
+        var sps = SyntheticH264.Sps(w, h, vui);
+        Assert.True(SpsInfo.TryParse(H264.FindNal(sps, H264.NalSps), out var info));
+        var size = new FrameSize(w, h);
+        using var session = hardware
+            ? DecoderSession.Create(w, h, size, NullLogger.Instance, info.Color)
+            : DecoderSession.Create(w, h, size, NullLogger.Instance, hardware: false, info.Color);
+        if (hardware && !session.Hardware) return; // no DXVA here
+        var frame = new byte[size.FrameBytes];
+        var tones = new List<(int R, int G, int B)>();
+        for (var i = 0; i < 12; i++)
+        {
+            byte[] data = [.. (i == 0 ? [.. sps, .. SyntheticH264.Pps()] : Array.Empty<byte>()), .. SyntheticH264.Idr(w, h, ToneY, ToneCb, ToneCr, i)];
+            session.Decode(data, i * 33_333L, PictureSettings.From(Preferences.Defaults with { Mirror = false }), frame, false, f => tones.Add(Centre(f, size)));
+        }
+        Assert.True(tones.Count >= 8, $"decoded {tones.Count} pictures ({session.Description})");
+        foreach (var t in tones) AssertTone(t, r, g, b, hardware ? 4 : 2, session.Description);
+        Assert.Single(tones.Distinct()); // no picture differs from the others
+    }
+
+    [Fact]
+    public async Task TheTintFollowsTheStreamAndStaysPutBetweenPictures()
+    {
+        var decoder = new MediaFoundationDecoder(NullLogger<MediaFoundationDecoder>.Instance);
+        if (!decoder.IsSupported) return;
+        const int w = 320, h = 240;
+        List<byte[]> Units((bool, int?)? vui, int count) =>
+            [.. Enumerable.Range(0, count).Select(i => (byte[])[.. SyntheticH264.Sps(w, h, vui), .. SyntheticH264.Pps(), .. SyntheticH264.Idr(w, h, ToneY, ToneCb, ToneCr, i)])];
+        // An untagged stream, then the encoder starts announcing BT.709 (new parameter sets, as after a restart of the encoder).
+        var first = ScrcpyStream(Units(null, 30), w, h);
+        var second = ScrcpyStream(Units((false, 1), 30), w, h).Skip(1);
+        var sink = new RecordingSink();
+        var prefs = Preferences.Defaults with { Reconnect = false, Mirror = false };
+        await using var camera = new CameraController(new DecodingSource(decoder, new PacedStream([.. first, .. second], 10)), sink, new NoPersistence(),
+            CameraTiming.Default, prefs, NullLogger<CameraController>.Instance);
+        camera.RequestStart();
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (camera.Status.State != StreamState.Error && DateTime.UtcNow < deadline) await Task.Delay(20);
+
+        var size = new FrameSize(1280, 720);
+        List<(int R, int G, int B)> tones;
+        lock (sink.Frames) tones = [.. sink.Frames.Select(f => Centre(f, size))];
+        Assert.True(tones.Count >= 40, $"frames: {tones.Count} ({decoder.LastMode}); {camera.Status.Text}");
+        var tolerance = decoder.LastMode?.StartsWith("DXVA") == true ? 4 : 2;
+        var bt601 = tones.Where(t => Math.Abs(t.R - 179) <= tolerance).ToList();
+        var bt709 = tones.Where(t => Math.Abs(t.R - 184) <= tolerance && Math.Abs(t.R - 179) > tolerance).ToList();
+        // Every picture is one of the two, the BT.601 ones first, and the tint switches exactly once.
+        Assert.Equal(tones.Count, bt601.Count + bt709.Count);
+        Assert.True(bt601.Count >= 20 && bt709.Count >= 20, $"BT.601: {bt601.Count}, BT.709: {bt709.Count}");
+        var switches = tones.Zip(tones.Skip(1)).Count(p => p.First != p.Second);
+        Assert.Equal(1, switches);
+        AssertTone(tones[0], 179, 134, 108, tolerance, "untagged");
+        AssertTone(tones[^1], 184, 136, 106, tolerance, "BT.709");
+    }
 }
