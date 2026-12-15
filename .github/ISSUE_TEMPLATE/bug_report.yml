@@ -1,0 +1,31 @@
+name: Bug report
+description: Something does not work as described.
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      placeholder: "0.4.0 (Setup.exe) or commit"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Windows build and phone
+      placeholder: "Windows 11 26100, Pixel 7 (Android 15) over USB"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What happened
+      description: Steps, what you expected and what you saw.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: Relevant lines of %LOCALAPPDATA%\AndroidCamera\androidcamera.log. Remove stream addresses and other private data first.
+      render: text

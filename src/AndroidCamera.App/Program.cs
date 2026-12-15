@@ -15,7 +15,10 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
-        var paths = AppPaths.ForCurrentUser();
+        // Demo mode (DemoFrameSource) keeps its settings and log in %TEMP%\AndroidCameraDemo, away from the user's own.
+        var paths = string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(DemoFrameSource.Variable))
+            ? AppPaths.ForCurrentUser()
+            : AppPaths.InFolder(Path.Combine(Path.GetTempPath(), "AndroidCameraDemo"));
         try
         {
             Directory.CreateDirectory(paths.Base);
