@@ -110,8 +110,6 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app
 ; The same entry the app's "Start with Windows" setting writes (AutostartRegistration): HKCU of the user who ran Setup.
 Filename: "{sys}\reg.exe"; Parameters: "add ""HKCU\Software\Microsoft\Windows\CurrentVersion\Run"" /v ""{#AppName}"" /t REG_SZ /d ""\""{app}\{#AppExe}\"" --tray"" /f"; Flags: runhidden runasoriginaluser; Tasks: autostart
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent runasoriginaluser
-; In-app update (silent): start the new version again, as the non-elevated user who started Setup.
-Filename: "{app}\{#AppExe}"; Parameters: "{code:UpdateRestartParams}"; Flags: nowait runasoriginaluser; Check: UpdateRestartRequested
 
 [Code]
 const
@@ -187,34 +185,6 @@ begin
   StopApp(True);
 end;
 
-procedure CurStepChanged(CurStep: TSetupStep);
-var
-  Code: Integer;
-begin
-  if CurStep = ssPostInstall then
-  begin
-    WizardForm.StatusLabel.Caption := CustomMessage('RegisteringCamera');
-    Code := RunPowerShell('-File "' + ExpandConstant('{app}\install-virtual-camera.ps1') + '"');
-    if Code <> 0 then
-      SuppressibleMsgBox(FmtMessage(CustomMessage('RegisterFailed'), [IntToStr(Code)]), mbError, MB_OK, IDOK)
-    else if not RegKeyExists(HKLM64, SourceClsidKey + '\InprocServer32') then
-      SuppressibleMsgBox(FmtMessage(CustomMessage('RegisterFailed'), ['-']), mbError, MB_OK, IDOK);
-  end;
-end;
-
-function CmdLineParamExists(const Name: String): Boolean;
-var
-  I: Integer;
-begin
-  Result := False;
-  for I := 1 to ParamCount do
-    if CompareText(ParamStr(I), Name) = 0 then
-    begin
-      Result := True;
-      Exit;
-    end;
-end;
-
 { /UPDATERESTART or /UPDATERESTART=tray, only in silent mode (the in-app updater). }
 function UpdateRestartValue(var Value: String): Boolean;
 var
@@ -252,6 +222,41 @@ begin
   Result := '';
   if UpdateRestartValue(Value) and (Value = 'tray') then
     Result := '--tray';
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Code: Integer;
+begin
+  if CurStep = ssPostInstall then
+  begin
+    WizardForm.StatusLabel.Caption := CustomMessage('RegisteringCamera');
+    Code := RunPowerShell('-File "' + ExpandConstant('{app}\install-virtual-camera.ps1') + '"');
+    if Code <> 0 then
+      SuppressibleMsgBox(FmtMessage(CustomMessage('RegisterFailed'), [IntToStr(Code)]), mbError, MB_OK, IDOK)
+    else if not RegKeyExists(HKLM64, SourceClsidKey + '\InprocServer32') then
+      SuppressibleMsgBox(FmtMessage(CustomMessage('RegisterFailed'), ['-']), mbError, MB_OK, IDOK);
+    { In-app update: start the new version again once the camera is registered, as the non-elevated user who started Setup. }
+    if UpdateRestartRequested then
+    begin
+      Log('Starting the updated app');
+      if not ExecAsOriginalUser(ExpandConstant('{app}\{#AppExe}'), UpdateRestartParams(''), ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, Code) then
+        Log('The updated app could not be started: ' + SysErrorMessage(Code));
+    end;
+  end;
+end;
+
+function CmdLineParamExists(const Name: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), Name) = 0 then
+    begin
+      Result := True;
+      Exit;
+    end;
 end;
 
 { The uninstaller has no wizard pages, so a small dialog asks about the settings (unchecked by default).
