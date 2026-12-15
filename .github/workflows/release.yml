@@ -101,7 +101,9 @@ jobs:
         shell: powershell
         run: |
           $setup = Get-Item "artifacts/AndroidCamera-${{ steps.version.outputs.version }}-win-x64-setup.exe"
-          if ($setup.VersionInfo.ProductVersion -ne "${{ steps.version.outputs.version }}") { throw "Setup has version $($setup.VersionInfo.ProductVersion)" }
+          # Inno Setup pads the version resource strings with spaces.
+          $v = $setup.VersionInfo.ProductVersion.Trim()
+          if ($v -ne "${{ steps.version.outputs.version }}") { throw "Setup has version '$v'" }
           $expected = (Get-Content "$($setup.FullName).sha256").Split(' ')[0]
           if ((Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw "setup .sha256 does not match" }
 
