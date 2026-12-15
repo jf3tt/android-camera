@@ -25,16 +25,20 @@ defaults:
 jobs:
   build:
     name: Build, test and publish
+    # The only runner is a self-hosted machine, so code from a fork must never reach it: pull requests from
+    # forks skip this job. (A fork can edit this file in its pull request, so the repository setting
+    # "Require approval for all external contributors" is the actual barrier; see SECURITY.md.)
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, windows-acam]
     # A hung test or tool must not hold the only runner (the default limit is 6 hours).
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 
       # Installed under the runner's tool cache: the runner is not elevated and keeps its folders between jobs.
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         env:
           DOTNET_INSTALL_DIR: ${{ runner.tool_cache }}\dotnet
         with:
@@ -85,21 +89,21 @@ jobs:
         shell: powershell
         run: Add-Content -Path $env:GITHUB_OUTPUT -Value "artifact=AndroidCamera-win-x64-$($env:GITHUB_SHA.Substring(0, 7))"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ steps.name.outputs.artifact }}
           path: artifacts/publish/
           if-no-files-found: error
           retention-days: 30
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ steps.name.outputs.artifact }}-setup
           path: artifacts/*-setup.exe*
           if-no-files-found: error
           retention-days: 30
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: test-results
