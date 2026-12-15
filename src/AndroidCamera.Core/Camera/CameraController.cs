@@ -282,7 +282,7 @@ public sealed class CameraController : IAsyncDisposable
                 Exception? error = null;
                 try
                 {
-                    session ??= OpenSink(p, ct);
+                    session ??= OpenSink(p);
                 }
                 catch (Exception e) when (e is not OperationCanceledException) { error = e; }
                 if (error is null) error = await StreamAsync(p, session!, ct).ConfigureAwait(false);
@@ -341,11 +341,12 @@ public sealed class CameraController : IAsyncDisposable
     }
 
     /// <summary>Creates the virtual camera and keeps <see cref="Consumer"/> current until it is closed.</summary>
-    private SinkSession OpenSink(Preferences p, CancellationToken ct)
+    private SinkSession OpenSink(Preferences p)
     {
         var size = FrameSize.Parse(p.Size);
         var sink = _sinks.Open(size, p.Source);
-        var watch = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        // Not linked to the run: a restart hands the virtual camera to the next run, and its consumer must stay watched.
+        var watch = new CancellationTokenSource();
         var watcher = Task.Run(async () =>
         {
             do
