@@ -121,6 +121,25 @@ public sealed record Preferences
     /// <summary>Everything the panel next to the preview edits: picture adjustments and the camera's white balance and focus.</summary>
     public Preferences WithPanel(Preferences source) => WithPicture(source).WithCameraControls(source);
 
+    /// <summary>
+    /// These preferences with the source and the video quality taken from <paramref name="source"/>: the device, its address,
+    /// the phone camera, resolution, frame rate and bitrate. The controls panel edits these next to the picture adjustments;
+    /// unlike those, a change restarts a running stream.
+    /// </summary>
+    public Preferences WithSourceAndQuality(Preferences source) =>
+        this with
+        {
+            Source = source.Source, Endpoint = source.Endpoint, Lens = source.Lens, CameraID = source.CameraID,
+            Size = source.Size, FPS = source.FPS, Rate = source.Rate,
+        };
+
+    /// <summary>
+    /// Whether a running stream can switch from <paramref name="old"/> to these preferences while keeping the virtual camera that
+    /// applications have open. A new resolution or a different kind of device needs a new virtual camera, which an application
+    /// that uses it sees as a camera that stops (Google Meet keeps showing the last frame until the camera is reopened).
+    /// </summary>
+    public bool KeepsVirtualCamera(Preferences old) => Size == old.Size && Source == old.Source;
+
     /// <summary>Whether the two differ only in picture adjustments and settings that never affect the stream.</summary>
     public bool SameStreamExceptPicture(Preferences other) => StreamPart.WithPicture(other) == other.StreamPart;
 

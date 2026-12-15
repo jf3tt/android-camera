@@ -14,7 +14,7 @@ public sealed partial class CameraPage : Page
 {
     private WriteableBitmap? _bitmap;
 
-    /// <summary>From this page width the picture panel sits next to the preview; below it slides over it.</summary>
+    /// <summary>From this page width the controls panel sits next to the preview; below it slides over it.</summary>
     public const double InlinePaneMinWidth = 880;
 
     /// <summary>Whether the user wants the panel open in a wide window (remembered while the app runs).</summary>
@@ -23,6 +23,11 @@ public sealed partial class CameraPage : Page
 
     public CameraViewModel ViewModel { get; } = App.Services.GetRequiredService<CameraViewModel>();
     public PictureViewModel Picture { get; } = App.Services.GetRequiredService<PictureViewModel>();
+    public StreamViewModel Stream { get; } = App.Services.GetRequiredService<StreamViewModel>();
+
+    public IReadOnlyList<string> SourceLabels => StreamViewModel.SourceLabels;
+    public IReadOnlyList<string> SizeLabels => StreamViewModel.SizeLabels;
+    public IReadOnlyList<string> FpsLabels => StreamViewModel.FpsLabels;
 
     public CameraPage()
     {
@@ -36,7 +41,7 @@ public sealed partial class CameraPage : Page
     }
 
     /// <summary>
-    /// A wide window shows the picture panel beside the preview (open unless the user hid it);
+    /// A wide window shows the controls panel beside the preview (open unless the user hid it);
     /// a narrow one keeps the preview full width and opens the panel over it on demand.
     /// </summary>
     private void OnPageSizeChanged(object sender, SizeChangedEventArgs e)

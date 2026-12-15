@@ -38,9 +38,18 @@ internal sealed class Harness : IAsyncDisposable, IFrameSource, IFrameSinkFactor
         if (Capabilities is not null) output.ReportCapabilities(Capabilities);
         return Task.Delay(Timeout.Infinite, ct);
     }
-    public IFrameSink Open(FrameSize size) => this;
+    public IFrameSink Open(FrameSize size)
+    {
+        Interlocked.Increment(ref _opened);
+        return this;
+    }
+    private int _opened;
+    /// <summary>How many virtual cameras were created; a restart that keeps the camera does not create one.</summary>
+    public int Opened => Volatile.Read(ref _opened);
     public void Send(ReadOnlySpan<byte> frame) { }
-    public bool IsConnected => false;
+    /// <summary>Whether an application reads the virtual camera.</summary>
+    public volatile bool Connected;
+    public bool IsConnected => Connected;
     public void Dispose() { }
     public void Persist(Preferences old, Preferences next) { lock (Saved) Saved.Add(next); }
     public Task<string> RunAdbAsync(CancellationToken ct, params string[] args) => Task.FromResult(Phone.AdbOutput);
@@ -68,33 +77,15 @@ public class SettingsViewModelTests
         await using var h = new Harness();
         using var vm = new SettingsViewModel(h.Session, TimeSpan.FromMilliseconds(30));
         vm.PauseIdle = true;
-        vm.Rate = 10;
-        vm.Rate = 12; // keeps editing: only the last state is applied
+        vm.Reconnect = false;
+        vm.DecoderIndex = 2; // keeps editing: only the last state is applied
         Assert.Equal(0, h.SavedCount);
         await Harness.Eventually(() => h.SavedCount == 1, "one save");
         await Task.Delay(80);
         Assert.Equal(1, h.SavedCount);
         Assert.True(h.Camera.Current.PauseIdle);
-        Assert.Equal(12, h.Camera.Current.Rate);
-        Assert.Equal("12 Mbps", vm.RateText);
-    }
-
-    [Fact]
-    public async Task UnfinishedAddressIsNotAppliedAndExplainsItself()
-    {
-        await using var h = new Harness();
-        using var vm = new SettingsViewModel(h.Session, TimeSpan.FromMilliseconds(10));
-        vm.SourceIndex = 2; // iPhone · Wi-Fi
-        Assert.True(vm.IsIPhone);
-        Assert.Equal(Messages.BadUrl, vm.EndpointError);
-        await Task.Delay(100);
-        Assert.Equal(0, h.SavedCount); // the endpoint is empty, so nothing valid to apply
-
-        vm.Endpoint = "192.168.1.5:8080/video";
-        Assert.Equal("", vm.EndpointError);
-        await Harness.Eventually(() => h.SavedCount == 1, "save after a valid address");
-        Assert.Equal(Sources.IOSWiFi, h.Camera.Current.Source);
-        Assert.Equal("192.168.1.5:8080/video", h.Camera.Current.Endpoint);
+        Assert.False(h.Camera.Current.Reconnect);
+        Assert.Equal(DecoderChoice.FFmpeg, h.Camera.Current.Decoder);
     }
 
     [Fact]
@@ -106,24 +97,81 @@ public class SettingsViewModelTests
         await h.Camera.ApplyAsync(h.Camera.Current with { Autostart = true }); // the tray menu toggles Start with Windows
         await Harness.Eventually(() => vm.Autostart, "autostart shown");
 
-        vm.Rate = 4; // pending edit
-        await h.Camera.ApplyAsync(h.Camera.Current with { Light = 10 }); // the picture panel changes brightness meanwhile
+        vm.PauseIdle = true; // pending edit
+        await h.Camera.ApplyAsync(h.Camera.Current with { Light = 10, Rate = 4 }); // the controls panel changes brightness and bitrate meanwhile
         await Harness.Eventually(() => h.SavedCount >= 3, "pending edit applied");
-        Assert.Equal(4, vm.Rate);
+        Assert.True(vm.PauseIdle);
+        Assert.True(h.Camera.Current.PauseIdle);
+        Assert.Equal(10, h.Camera.Current.Light); // the edit did not undo the changes made on the panel
         Assert.Equal(4, h.Camera.Current.Rate);
-        Assert.Equal(10, h.Camera.Current.Light); // the edit did not undo the brightness change
     }
 
     [Fact]
-    public async Task ResetRestoresDefaultsButKeepsThePicture()
+    public async Task ResetRestoresDefaultsButKeepsTheControlsPanel()
     {
-        await using var h = new Harness(Preferences.Defaults with { Zoom = 250, Mirror = true, Rate = 12, PauseIdle = true });
+        var panel = Preferences.Defaults with { Zoom = 250, Mirror = true, Rate = 12, Size = "1920x1080", FPS = "24", Lens = "front" };
+        await using var h = new Harness(panel with { PauseIdle = true, Decoder = DecoderChoice.FFmpeg, CloseToTray = false });
         using var vm = new SettingsViewModel(h.Session, TimeSpan.FromMilliseconds(10));
-        Assert.Equal(12, vm.Rate);
+        Assert.True(vm.PauseIdle);
         await vm.ResetCommand.ExecuteAsync(null);
-        Assert.Equal(Preferences.Defaults with { Zoom = 250, Mirror = true }, h.Camera.Current);
-        Assert.Equal(8, vm.Rate);
+        Assert.Equal(panel, h.Camera.Current);
         Assert.False(vm.PauseIdle);
+        Assert.Equal(0, vm.DecoderIndex);
+    }
+
+    [Fact]
+    public async Task TheDecoderFollowsTheSourceChosenOnThePanel()
+    {
+        await using var h = new Harness();
+        using var vm = new SettingsViewModel(h.Session, TimeSpan.FromMilliseconds(10));
+        using var stream = new StreamViewModel(h.Session, TimeSpan.FromMilliseconds(10));
+        h.Session.Begin();
+        Assert.True(vm.IsAndroid);
+        stream.SourceIndex = 2;
+        stream.Endpoint = "192.168.1.5:8080/video";
+        await Harness.Eventually(() => !vm.IsAndroid, "decoder hidden for the iPhone");
+    }
+}
+
+public class StreamViewModelTests
+{
+    [Fact]
+    public async Task EditsApplyOnceAfterAPause()
+    {
+        await using var h = new Harness();
+        using var vm = new StreamViewModel(h.Session, TimeSpan.FromMilliseconds(30));
+        vm.FpsIndex = 1;
+        vm.Rate = 10;
+        vm.Rate = 12; // keeps dragging: only the last state is applied
+        Assert.Equal(0, h.SavedCount);
+        await Harness.Eventually(() => h.SavedCount == 1, "one save");
+        await Task.Delay(80);
+        Assert.Equal(1, h.SavedCount);
+        Assert.Equal("24", h.Camera.Current.FPS);
+        Assert.Equal(12, h.Camera.Current.Rate);
+        Assert.Equal("12 Mbps", vm.RateText);
+        Assert.Equal("720p · 24 fps · 12 Mbps", vm.QualitySummary);
+    }
+
+    [Fact]
+    public async Task UnfinishedAddressIsNotAppliedAndExplainsItself()
+    {
+        await using var h = new Harness();
+        using var vm = new StreamViewModel(h.Session, TimeSpan.FromMilliseconds(10));
+        vm.SourceIndex = 2; // iPhone · Wi-Fi
+        Assert.True(vm.IsIPhone);
+        Assert.Equal(Messages.BadUrl, vm.EndpointError);
+        Assert.Equal("iPhone · Wi-Fi", vm.SourceSummary);
+        Assert.Equal("720p · 30 fps", vm.QualitySummary); // no bitrate for the iPhone
+        await Task.Delay(100);
+        Assert.Equal(0, h.SavedCount); // the endpoint is empty, so nothing valid to apply
+        Assert.False(vm.HasError); // the address field explains itself
+
+        vm.Endpoint = "192.168.1.5:8080/video";
+        Assert.Equal("", vm.EndpointError);
+        await Harness.Eventually(() => h.SavedCount == 1, "save after a valid address");
+        Assert.Equal(Sources.IOSWiFi, h.Camera.Current.Source);
+        Assert.Equal("192.168.1.5:8080/video", h.Camera.Current.Endpoint);
     }
 
     [Fact]
@@ -136,7 +184,7 @@ public class SettingsViewModelTests
             --camera-id=1    (front, 3264x2448, fps={10, 15}, zoom-range=[1, 8])
                 - 1280x720
             """;
-        using var vm = new SettingsViewModel(h.Session);
+        using var vm = new StreamViewModel(h.Session);
         Assert.Equal(["back", "front", "id:1"], vm.Cameras.Select(c => c.Key)); // the chosen camera is listed even before the phone answers
         h.Session.Begin();
         await Harness.Eventually(() => vm.Cameras.Count == 4, "camera list");
@@ -146,6 +194,7 @@ public class SettingsViewModelTests
         Assert.Contains("1920×1080 is not offered", vm.CameraHelp);
         Assert.Contains("30 fps is not offered", vm.CameraHelp);
         Assert.Contains("Frame rates: 10, 15 fps", vm.CameraHelp);
+        Assert.Equal("Android · camera 1", vm.SourceSummary);
     }
 
     [Fact]
@@ -153,7 +202,7 @@ public class SettingsViewModelTests
     {
         await using var h = new Harness();
         h.Phone.CameraListing = "    --camera-id=1    (front, 3264x2448, fps={15, 30}, zoom-range=[1, 8])\n        - 1280x720\n";
-        using var vm = new SettingsViewModel(h.Session, TimeSpan.FromMilliseconds(10));
+        using var vm = new StreamViewModel(h.Session, TimeSpan.FromMilliseconds(10));
         h.Session.Begin();
         await Harness.Eventually(() => vm.Cameras.Any(c => c.Key == "id:1"), "camera list");
         vm.SelectedCamera = vm.Cameras.First(c => c.Key == "id:1");
@@ -164,6 +213,80 @@ public class SettingsViewModelTests
         await Harness.Eventually(() => h.SavedCount == 2, "save");
         Assert.Equal("", h.Camera.Current.CameraID);
         Assert.Equal("back", h.Camera.Current.Lens);
+        Assert.Equal("Android · back camera", vm.SourceSummary);
+    }
+
+    [Fact]
+    public async Task OnlySourceAndQualityAreWritten()
+    {
+        await using var h = new Harness();
+        using var stream = new StreamViewModel(h.Session, TimeSpan.FromMilliseconds(5));
+        using var settings = new SettingsViewModel(h.Session, TimeSpan.FromMilliseconds(5));
+        using var picture = new PictureViewModel(h.Session, TimeSpan.FromMilliseconds(5));
+        stream.Rate = 12;
+        settings.PauseIdle = true;
+        picture.Contrast = 130; // all three pending at once
+        await Harness.Eventually(() => h.Camera.Current is { Rate: 12, PauseIdle: true, Contrast: 130 }, "all applied");
+        await Task.Delay(40);
+        Assert.Equal(Preferences.Defaults with { Rate = 12, PauseIdle = true, Contrast = 130 }, h.Camera.Current);
+        Assert.Equal(12, stream.Rate);
+        Assert.True(settings.PauseIdle);
+        Assert.Equal(130, picture.Contrast);
+    }
+
+    /// <summary>
+    /// A new resolution or device needs a new virtual camera, which Meet or Zoom would see as a camera that stops (the earlier
+    /// "picture freezes in Meet" bug). While an application uses the camera these are locked; the rest restarts the stream and
+    /// keeps the virtual camera.
+    /// </summary>
+    [Fact]
+    public async Task WhileAnAppUsesTheCameraOnlyChangesThatKeepItApply()
+    {
+        await using var h = new Harness();
+        h.Connected = true;
+        using var vm = new StreamViewModel(h.Session, TimeSpan.FromMilliseconds(5));
+        h.Session.Begin();
+        await Harness.Eventually(() => vm.IsCameraInUse, "camera in use");
+        Assert.False(vm.CanChangeFormat);
+        Assert.Equal(1, h.Opened);
+
+        vm.SizeIndex = 1; // the control is disabled; a change that slipped through is not applied
+        await Harness.Eventually(() => vm.HasError, "explained");
+        Assert.Equal(vm.FormatLockedText, vm.Error);
+        Assert.Equal("1280x720", h.Camera.Current.Size);
+        vm.SizeIndex = 0;
+
+        vm.Rate = 4;
+        vm.FpsIndex = 0;
+        await Harness.Eventually(() => h.Camera.Current is { Rate: 4, FPS: "15" }, "bitrate and frame rate applied");
+        Assert.False(vm.HasError);
+        await Task.Delay(100); // the restart has run
+        Assert.Equal(1, h.Opened); // the same virtual camera
+
+        h.Connected = false;
+        await Harness.Eventually(() => vm.CanChangeFormat, "unlocked");
+        vm.SizeIndex = 1;
+        await Harness.Eventually(() => h.Camera.Current.Size == "1920x1080", "resolution applied");
+        await Harness.Eventually(() => h.Opened == 2, "a new virtual camera for the new size");
+    }
+
+    [Fact]
+    public async Task ARestartIsShownUntilTheStreamIsBack()
+    {
+        var now = DateTimeOffset.UnixEpoch;
+        await using var h = new Harness();
+        using var vm = new StreamViewModel(h.Session, TimeSpan.FromMilliseconds(5), () => now);
+        Assert.False(vm.IsRestarting);
+        vm.Rate = 5; // not streaming: nothing restarts
+        await Harness.Eventually(() => h.Camera.Current.Rate == 5, "applied");
+        Assert.False(vm.IsRestarting);
+
+        h.Session.Begin();
+        await Harness.Eventually(() => h.Session.IsLive, "live");
+        vm.Rate = 6;
+        await Harness.Eventually(() => vm.IsRestarting, "restart shown");
+        now += StreamViewModel.RestartNoticeLimit + TimeSpan.FromSeconds(1); // this fake source never delivers a frame
+        await Harness.Eventually(() => !vm.IsRestarting, "notice cleared");
     }
 }
 
@@ -208,15 +331,15 @@ public class PictureViewModelTests
     {
         await using var h = new Harness();
         using var picture = new PictureViewModel(h.Session, TimeSpan.FromMilliseconds(5));
-        using var settings = new SettingsViewModel(h.Session, TimeSpan.FromMilliseconds(5));
-        settings.Rate = 12;
+        using var stream = new StreamViewModel(h.Session, TimeSpan.FromMilliseconds(5));
+        stream.Rate = 12;
         picture.Contrast = 130; // both pending at once
         await Harness.Eventually(() => h.Camera.Current.Rate == 12 && h.Camera.Current.Contrast == 130, "both applied");
         await Task.Delay(40);
         Assert.Equal(12, h.Camera.Current.Rate);
         Assert.Equal(130, h.Camera.Current.Contrast);
         Assert.Equal(130, picture.Contrast);
-        Assert.Equal(12, settings.Rate);
+        Assert.Equal(12, stream.Rate);
     }
 
     [Fact]
@@ -319,7 +442,7 @@ public class CameraPanelTests
         await using var h = new Harness(Preferences.Defaults with { WhiteBalance = WhiteBalanceChoice.Lock, Focus = FocusChoice.Lock, Rate = 12 });
         using var settings = new SettingsViewModel(h.Session, TimeSpan.FromMilliseconds(5));
         await settings.ResetCommand.ExecuteAsync(null);
-        Assert.Equal(Preferences.Defaults with { WhiteBalance = WhiteBalanceChoice.Lock, Focus = FocusChoice.Lock }, h.Camera.Current);
+        Assert.Equal(Preferences.Defaults with { WhiteBalance = WhiteBalanceChoice.Lock, Focus = FocusChoice.Lock, Rate = 12 }, h.Camera.Current);
     }
 }
 

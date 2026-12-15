@@ -7,10 +7,11 @@ The app uses native WinUI 3 controls (Windows App SDK): Mica (`MicaBackdrop`), t
 colour and contrast themes, Segoe UI Variable and the type ramp, a 4 px grid, `SettingsCard` and
 `NavigationView`, `InfoBar` for errors, `ToggleSwitch` for settings that apply immediately, keyboard and
 Narrator support (`AutomationProperties`), per-monitor DPI and a notification-area icon with a native menu.
-The picture settings (zoom, mirror, brightness, contrast, saturation) live in a pane on the right of the main
+The controls (source, video quality, phone camera, picture) live in a pane on the right of the main
 window (`SplitView`, `PanePlacement="Right"`): beside the preview when the page is at least 880 epx wide, over
-it (Acrylic, light dismiss) in a narrow window; groups Framing and Color, a Reset button; changes apply
-immediately.
+it (Acrylic, light dismiss) in a narrow window; four collapsible sections (`Expander`) in the order the picture
+travels (Source, Video quality, Phone camera, Picture), the set-once ones collapsed with their values in the
+header; a Reset picture button; changes apply immediately.
 
 ## 1. What the Windows 11 guidelines say
 
@@ -51,7 +52,7 @@ immediately.
    fatal startup errors.
 7. Settings apply immediately, so they are `ToggleSwitch`es, `ComboBox`es and sliders without an Apply button;
    only changes that affect the stream restart it.
-8. Top `NavigationView` between the camera page and the settings; the picture settings are a side pane (see above).
+8. Top `NavigationView` between the camera page and the settings; the controls are a side pane (see above).
 9. Per-monitor DPI: the initial size (1120×735, minimum width 650) scales with the monitor's DPI.
 10. Tray: single click shows the window, right click opens the native popup menu (through H.NotifyIcon), which
     follows the system theme. It cannot show the default command in bold (see *Known limitations* in the README).
