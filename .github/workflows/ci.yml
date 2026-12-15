@@ -56,6 +56,21 @@ jobs:
       - name: Publish (self-contained, x64)
         run: dotnet publish src/AndroidCamera.App -c Release -r win-x64 -o artifacts/publish
 
+      # Test build of the installer from the same folder (not released): pinned Inno Setup, checksum-verified,
+      # installed for the runner's limited user. Version <Directory.Build.props>-ci.<commit>.
+      - name: Install Inno Setup
+        id: inno
+        shell: powershell
+        run: |
+          $iscc = ./scripts/install-inno-setup.ps1 | Select-Object -Last 1
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "dir=$(Split-Path $iscc)"
+
+      - name: Build the installer
+        shell: powershell
+        run: |
+          $version = ([xml](Get-Content Directory.Build.props)).Project.PropertyGroup.Version + "-ci." + $env:GITHUB_SHA.Substring(0, 7)
+          ./scripts/build-installer.ps1 -SkipPublish -Version $version -InnoSetupDir "${{ steps.inno.outputs.dir }}"
+
       - name: Package
         shell: powershell
         run: |
@@ -72,6 +87,13 @@ jobs:
         with:
           name: ${{ steps.name.outputs.artifact }}
           path: artifacts/publish/
+          if-no-files-found: error
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.name.outputs.artifact }}-setup
+          path: artifacts/*-setup.exe*
           if-no-files-found: error
           retention-days: 30
 
