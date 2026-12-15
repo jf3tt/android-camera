@@ -265,7 +265,7 @@ public sealed class CameraController : IAsyncDisposable
     private SinkSession OpenSink(Preferences p, CancellationToken ct)
     {
         var size = FrameSize.Parse(p.Size);
-        var sink = _sinks.Open(size);
+        var sink = _sinks.Open(size, p.Source);
         var watch = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var watcher = Task.Run(async () =>
         {

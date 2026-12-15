@@ -2,7 +2,7 @@
 
 Turns a phone into a Windows webcam: an Android phone over USB (via the scrcpy
 server) or an iPhone streaming MJPEG/RTSP over Wi-Fi or USB. The Android stream is decoded by Windows Media Foundation (on the graphics card where
-possible), the iPhone stream by ffmpeg, and the frames go to a DirectShow virtual camera, "Android USB Camera".
+possible). On Windows 11 the Android stream appears as "Android USB Camera (Windows Virtual Camera)". The iPhone stream uses ffmpeg and the existing DirectShow camera.
 
 The app is written in C# (.NET 9) with a native WinUI 3 interface (Windows App SDK):
 Mica, the system theme and accent colour, `NavigationView`, settings cards, `InfoBar`
@@ -12,7 +12,7 @@ for errors, a tray icon with a native menu. The design follows
 
 ## Build (.NET 9 SDK, Windows x64)
 
-The build embeds two binaries:
+Install the Visual Studio 2022 or 2026 C++ x64 build tools and Windows SDK 10.0.22000 or later to compile the Media Foundation source DLL. The build also embeds two binaries.
 
 | File             | Where it comes from                                     |
 |------------------|---------------------------------------------------------|
@@ -28,7 +28,7 @@ dotnet publish src/AndroidCamera.App -c Release -r win-x64 -o artifacts/publish
 
 `.\scripts\publish.ps1` does the fetch, the publish and a zip in one step. The result is an
 unpackaged, self-contained x64 folder (.NET and the Windows App SDK runtime included): copy it
-anywhere and run `AndroidCamera.exe`, nothing needs to be installed. No Visual Studio is required.
+anywhere. Register the camera source once as described below, then run `AndroidCamera.exe`.
 
 ## Continuous integration
 
@@ -48,8 +48,15 @@ artifact `AndroidCamera-win-x64-<commit>` (kept 30 days) together with a SHA-256
 - Android: USB debugging enabled. The bundled adb is used unless `%ADB%` points to another one.
 - iPhone over USB: the Apple Mobile Device Service (iTunes or Apple Devices).
 
-The virtual camera is registered for the current user only (`HKCU\Software\Classes\CLSID`), so no
-administrator rights are needed. Only 64-bit applications see it: there is no 32-bit filter build.
+### Windows 11 camera setup
+
+From the built app folder, run `.\install-virtual-camera.ps1` once in elevated 64-bit PowerShell. It copies the x64 COM source into Program Files and registers its CLSID in HKLM so Windows Camera Frame Server can load it. To update the source, stop streaming and rerun the installer from the new build. To remove the registration and DLLs, close camera clients and use `.\install-virtual-camera.ps1 -Uninstall`.
+
+Run the app with ordinary user permissions. Starting Android capture creates a CurrentUser, Session camera. Stopping the stream or exiting releases it. Camera privacy settings must allow desktop apps to access the camera. The source exposes the selected 720p or 1080p size as NV12 at 30 fps. Frame Server can share the stream with compatible clients. [Microsoft API requirements](https://learn.microsoft.com/windows/win32/api/mfvirtualcamera/nf-mfvirtualcamera-mfcreatevirtualcamera)
+
+The COM source adapts the SimpleMediaSource in Microsoft's MIT-licensed sample (revision `626f8b19`). Each running camera has a distinct local pipe intended for its owner and the Windows camera services. [Windows-Camera VirtualCamera sample](https://github.com/microsoft/Windows-Camera/tree/626f8b19c5f367602f2e89c6b314573d3776c9df/Samples/VirtualCamera)
+
+Windows 10 and the iPhone path use the x64 softcam filter registered in HKCU. Clients that enumerate DirectShow filters may also show this legacy device after an upgrade. The Windows 11 Android path surfaces native setup or privacy errors directly.
 
 ## Command line
 
@@ -58,7 +65,7 @@ administrator rights are needed. Only 64-bit applications see it: there is no 32
 | none           | open the window and start streaming                             |
 | `--tray`       | start hidden in the notification area (used by "Start with Windows") |
 | `--check`      | show the cameras the Android phone reports                      |
-| `--unregister` | remove the virtual camera and the autostart entry, delete its DLLs |
+| `--unregister` | remove the per-user softcam registration, its unused DLLs and the autostart entry |
 
 Files live in `%LOCALAPPDATA%\AndroidCamera` (extracted scrcpy, the filter DLL, `androidcamera.log`)
 and `%APPDATA%\AndroidCamera\settings.json`. Settings written by the previous (Go) version in
@@ -94,6 +101,7 @@ rotated at about 1 MB and one previous file is kept.
 src/
   AndroidCamera.Core            net9.0, no UI and no Windows APIs: the testable core
   AndroidCamera.Infrastructure  net9.0-windows: adb/scrcpy, ffmpeg, softcam, DPAPI, registry
+  AndroidCamera.VirtualCamera   C++ x64 Media Foundation source and session API
   AndroidCamera.ViewModels      net9.0, CommunityToolkit.Mvvm: view models and the camera session
   AndroidCamera.App             WinUI 3: window, pages, tray icon, dependency injection, logging
 tests/
@@ -113,7 +121,7 @@ replaced:
 | Interface | Today | Planned |
 |---|---|---|
 | `IVideoDecoder` (compressed video in, BGR24 frames out, picture settings applied) | `AdaptiveVideoDecoder` → `MediaFoundationDecoder` (Android) or `FFmpegDecoder` (iPhone, fallback) | |
-| `IFrameSinkFactory` / `IFrameSink` (the virtual camera) | `SoftcamSinkFactory`: P/Invoke into `AndroidUSB.dll` (DirectShow) | the Windows 11 virtual camera (`MFCreateVirtualCamera`; Vortice.MediaFoundation already wraps it) |
+| `IFrameSinkFactory` / `IFrameSink` (the virtual camera) | `WindowsCameraSinkFactory`: Media Foundation on Windows 11 for Android, softcam for Windows 10 and iPhone | |
 | `IFrameSource` | `DeviceSource` → `AndroidSource` (adb + scrcpy server) or `IPhoneSource` (MJPEG/RTSP, optionally through `UsbMuxTunnel`) | |
 | `IPreferencesPersistence`, `IPreferencesStore`, `ICredentialProtector` | settings file + autostart entry, DPAPI | |
 | `IAndroidTools` (adb, scrcpy listings) | `AdbClient` | |
@@ -138,7 +146,7 @@ ffmpeg. Tests that generate longer clips or exercise the ffmpeg fallback need `f
 
 `AndroidCamera.Infrastructure/MediaFoundation` uses [Vortice.MediaFoundation](https://github.com/amerkoleci/Vortice.Windows)
 and Vortice.Direct3D11: maintained, typed COM wrappers (about 3 MB added to the published folder)
-with no source generator in the build, and they also cover the later virtual-camera stage. The scrcpy
+with no source generator in the build. The scrcpy
 stream is parsed by `ScrcpyPacketSource` in Core (codec id, session packets with the picture size,
 packets with a timestamp and config/key flags: the wire format of scrcpy 5.0.1), the SPS gives the
 real picture size (a size change restarts the decoder), and the MFT is the Microsoft H.264 decoder in

@@ -67,7 +67,7 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddSingleton<AndroidSource>();
         services.AddSingleton(sp => new IPhoneSource(sp.GetRequiredService<FFmpegDecoder>(), sp.GetRequiredService<ILoggerFactory>()));
         services.AddSingleton<IFrameSource, DeviceSource>();
-        services.AddSingleton<IFrameSinkFactory>(_ => new SoftcamSinkFactory(() => s.FilterDll));
+        services.AddSingleton<IFrameSinkFactory>(_ => new WindowsCameraSinkFactory(() => FilterRegistration.FromEmbedded().Install(s.Paths.Base)));
 
         // Core
         services.AddSingleton(CameraTiming.Default);
