@@ -11,7 +11,9 @@ Mica, the system theme and accent colour, `NavigationView`, settings cards, `Inf
 for errors, a tray icon with a native menu. The design follows
 [`docs/ui-win11-guidelines.md`](docs/ui-win11-guidelines.md).
 
-![Main window: live preview with the controls panel](docs/images/app-main.png)
+![Main window: live preview with the controls panel (Source, Video quality, Phone camera, Picture, Background)](docs/images/app-main.png)
+
+![Background blur on, from the Background section of the controls panel](docs/images/background-blur.png)
 
 | Narrow window: the controls panel opens over the preview | Settings |
 |---|---|
