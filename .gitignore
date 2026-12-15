@@ -18,3 +18,10 @@ coverage.*
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# .NET
+bin/
+obj/
+*.user
+/artifacts/
+TestResults/

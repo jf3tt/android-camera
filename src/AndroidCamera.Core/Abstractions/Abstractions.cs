@@ -1,0 +1,82 @@
+namespace AndroidCamera.Core.Abstractions;
+
+/// <summary>The virtual camera applications read from.</summary>
+public interface IFrameSink : IDisposable
+{
+    /// <summary>Sends one BGR24 frame of the size the sink was opened with.</summary>
+    void Send(ReadOnlySpan<byte> frame);
+
+    /// <summary>Whether an application currently reads the camera.</summary>
+    bool IsConnected { get; }
+}
+
+/// <summary>Opens the virtual camera. Stage 3 replaces the DirectShow filter with MFCreateVirtualCamera behind this interface.</summary>
+public interface IFrameSinkFactory
+{
+    /// <exception cref="CameraException">The camera is in use by another instance.</exception>
+    IFrameSink Open(FrameSize size);
+}
+
+/// <summary>Streams frames from a phone into <see cref="FrameOutput"/> until cancelled or the stream fails.</summary>
+public interface IFrameSource
+{
+    Task RunAsync(Preferences preferences, FrameOutput output, CancellationToken cancellationToken);
+}
+
+/// <summary>Where compressed video comes from.</summary>
+public enum DecoderInputKind
+{
+    /// <summary>Raw H.264 elementary stream read from <see cref="DecoderInput.Stream"/>.</summary>
+    H264Stream,
+    /// <summary>Motion JPEG over HTTP(S) at <see cref="DecoderInput.Address"/>.</summary>
+    MjpegUrl,
+    /// <summary>RTSP stream at <see cref="DecoderInput.Address"/>.</summary>
+    RtspUrl,
+}
+
+public sealed record DecoderInput(DecoderInputKind Kind, Stream? Stream = null, string? Address = null);
+
+/// <summary>
+/// Decodes compressed video, applies the picture settings and delivers BGR24 frames.
+/// Stage 2 replaces the ffmpeg implementation with Media Foundation hardware decoding.
+/// </summary>
+public interface IVideoDecoder
+{
+    /// <summary>Throws <see cref="CameraException"/> (NoFFmpeg) when the decoder cannot run.</summary>
+    void EnsureAvailable();
+
+    /// <param name="failure">The error kind reported, with the decoder's last message, when the stream breaks.</param>
+    Task DecodeAsync(DecoderInput input, Preferences preferences, FrameSize size, FrameOutput output, CameraError failure, CancellationToken cancellationToken);
+}
+
+/// <summary>Stores accepted settings (file, autostart entry).</summary>
+public interface IPreferencesPersistence
+{
+    void Persist(Preferences old, Preferences next);
+}
+
+/// <summary>Reads and writes the settings file.</summary>
+public interface IPreferencesStore
+{
+    Preferences Load();
+    void Save(Preferences preferences);
+}
+
+/// <summary>Encrypts data for the current Windows user (DPAPI).</summary>
+public interface ICredentialProtector
+{
+    byte[] Protect(byte[] plain);
+    byte[] Unprotect(byte[] blob);
+}
+
+/// <summary>Android Debug Bridge and scrcpy as far as the monitor needs them.</summary>
+public interface IAndroidTools
+{
+    /// <summary>Runs <c>adb -d args</c> and returns its trimmed output; throws on failure.</summary>
+    Task<string> RunAdbAsync(CancellationToken cancellationToken, params string[] args);
+
+    /// <summary>Runs <c>scrcpy -d option</c>; <c>Error</c> is set when it failed.</summary>
+    Task<ScrcpyListing> ListAsync(string option, CancellationToken cancellationToken);
+}
+
+public sealed record ScrcpyListing(string Text, string? Error);
