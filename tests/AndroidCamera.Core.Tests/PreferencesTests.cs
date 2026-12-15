@@ -25,6 +25,13 @@ public class PreferencesTests : IDisposable
     [Fact]
     public void DefaultsAreValid() => Assert.True(D.IsValid());
 
+    [Fact]
+    public void DecoderDefaultsToAutoAndRestartsTheStreamWhenChanged()
+    {
+        Assert.Equal(DecoderChoice.Auto, D.Decoder);
+        Assert.NotEqual(D.StreamPart, (D with { Decoder = DecoderChoice.FFmpeg }).StreamPart);
+    }
+
     public static TheoryData<string, Func<Preferences, Preferences>> Invalid => new()
     {
         { "source", p => p with { Source = "webcam" } },
@@ -36,6 +43,7 @@ public class PreferencesTests : IDisposable
         { "light", p => p with { Light = -51 } },
         { "contrast", p => p with { Contrast = 49 } },
         { "color", p => p with { Color = 201 } },
+        { "decoder", p => p with { Decoder = "gpu" } },
         { "ios no url", p => p with { Source = Sources.IOSWiFi } },
         { "ios file", p => p with { Source = Sources.IOSUsb, Endpoint = "file:///c:/x" } },
     };

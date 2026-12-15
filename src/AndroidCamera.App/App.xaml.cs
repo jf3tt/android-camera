@@ -1,5 +1,7 @@
 using AndroidCamera.Core;
 using AndroidCamera.Core.Abstractions;
+using AndroidCamera.Core.Video;
+using AndroidCamera.Infrastructure.MediaFoundation;
 using AndroidCamera.Infrastructure;
 using AndroidCamera.Infrastructure.Android;
 using AndroidCamera.Infrastructure.Decoding;
@@ -53,11 +55,17 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddSingleton(_ => AutostartRegistration.ForCurrentProcess());
         services.AddSingleton<IPreferencesPersistence, PreferencesPersistence>();
         services.AddSingleton(sp => new FFmpegLocator(s.Scrcpy.Directory));
-        services.AddSingleton<IVideoDecoder, FFmpegDecoder>();
+        services.AddSingleton<FFmpegDecoder>();
+        services.AddSingleton<MediaFoundationDecoder>();
+        services.AddSingleton<IProbeableDecoder>(sp => sp.GetRequiredService<MediaFoundationDecoder>());
+        // Android: Media Foundation or ffmpeg per the setting; iPhone: always ffmpeg.
+        services.AddSingleton(sp => new AdaptiveVideoDecoder(sp.GetRequiredService<IProbeableDecoder>(), sp.GetRequiredService<FFmpegDecoder>(), sp.GetRequiredService<ILogger<AdaptiveVideoDecoder>>()));
+        services.AddSingleton<IVideoDecoder>(sp => sp.GetRequiredService<AdaptiveVideoDecoder>());
+        services.AddSingleton<IDecoderNotices>(sp => sp.GetRequiredService<AdaptiveVideoDecoder>());
         services.AddSingleton<AdbClient>();
         services.AddSingleton<IAndroidTools>(sp => sp.GetRequiredService<AdbClient>());
         services.AddSingleton<AndroidSource>();
-        services.AddSingleton(sp => new IPhoneSource(sp.GetRequiredService<IVideoDecoder>(), sp.GetRequiredService<ILoggerFactory>()));
+        services.AddSingleton(sp => new IPhoneSource(sp.GetRequiredService<FFmpegDecoder>(), sp.GetRequiredService<ILoggerFactory>()));
         services.AddSingleton<IFrameSource, DeviceSource>();
         services.AddSingleton<IFrameSinkFactory>(_ => new SoftcamSinkFactory(() => s.FilterDll));
 

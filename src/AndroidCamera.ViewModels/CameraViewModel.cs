@@ -19,7 +19,16 @@ public sealed partial class CameraViewModel : ObservableObject
         ApplyPhone(null);
         ApplySettingsSummary();
         session.Updated += OnUpdated;
+        session.DecoderFellBack += reason =>
+        {
+            NoticeText = "Hardware decoding failed, so the picture is now decoded by ffmpeg. " + reason;
+            ShowNotice = true;
+        };
     }
+
+    /// <summary>A non-blocking message (the decoder was switched); closed by the user or by the next start.</summary>
+    [ObservableProperty] private bool _showNotice;
+    [ObservableProperty] private string _noticeText = "";
 
     [ObservableProperty] private StreamState _state = StreamState.Stopped;
     /// <summary>"Camera active", "Paused", "Error"… shown next to the title.</summary>

@@ -8,6 +8,8 @@
   <ItemGroup>
     <ProjectReference Include="..\AndroidCamera.Core\AndroidCamera.Core.csproj" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="9.0.0" />
+    <PackageReference Include="Vortice.MediaFoundation" Version="3.8.3" />
+    <PackageReference Include="Vortice.Direct3D11" Version="3.8.3" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="AndroidCamera.Infrastructure.Tests" />

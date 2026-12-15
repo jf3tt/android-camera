@@ -1,8 +1,8 @@
 # Android USB Camera
 
 Turns a phone into a Windows webcam: an Android phone over USB (via the scrcpy
-server) or an iPhone streaming MJPEG/RTSP over Wi-Fi or USB. Frames are decoded
-by ffmpeg and passed to a DirectShow virtual camera, "Android USB Camera".
+server) or an iPhone streaming MJPEG/RTSP over Wi-Fi or USB. The Android stream is decoded by Windows Media Foundation (on the graphics card where
+possible), the iPhone stream by ffmpeg, and the frames go to a DirectShow virtual camera, "Android USB Camera".
 
 The app is written in C# (.NET 9) with a native WinUI 3 interface (Windows App SDK):
 Mica, the system theme and accent colour, `NavigationView`, settings cards, `InfoBar`
@@ -36,12 +36,14 @@ anywhere and run `AndroidCamera.exe`, nothing needs to be installed. No Visual S
 fetch scrcpy, restore, build, test and `dotnet publish`; the published folder is uploaded as the
 artifact `AndroidCamera-win-x64-<commit>` (kept 30 days) together with a SHA-256 file.
 
-`ffmpeg.exe` is not part of the artifact; see the runtime requirements.
+`ffmpeg.exe` is not part of the artifact; see the runtime requirements. The tests that need it
+(real H.264 decoding) skip themselves without it, as the Media Foundation ones do on a machine with no decoder.
 
 ## Runtime requirements
 
 - Windows 10 1809 or newer (Windows 11 recommended: Mica and the rounded controls need it).
-- `ffmpeg.exe`. It is looked up in `%ANDROIDCAMERA_FFMPEG%`, next to `AndroidCamera.exe`,
+- `ffmpeg.exe`, only for an iPhone and as the fallback decoder (Settings → Decoder). The Android
+  path works without it. It is looked up in `%ANDROIDCAMERA_FFMPEG%`, next to `AndroidCamera.exe`,
   inside the bundle, then on `PATH`.
 - Android: USB debugging enabled. The bundled adb is used unless `%ADB%` points to another one.
 - iPhone over USB: the Apple Mobile Device Service (iTunes or Apple Devices).
@@ -68,6 +70,11 @@ rotated at about 1 MB and one previous file is kept.
 
 ## Features
 
+- Android decoder (Settings → Decoder): **Automatic** (default) uses Media Foundation and switches to
+  ffmpeg once, with a notice, if it fails; **Media Foundation** and **ffmpeg** force one of them.
+  Media Foundation decodes on the GPU (DXVA through a D3D11 device) and also does the zoom, scaling,
+  mirror, brightness, contrast and saturation there; without a usable GPU it decodes in software.
+  Late frames are skipped instead of queued.
 - Live preview with stream statistics (frame rate, bitrate from the phone, uptime).
 - "In use" indicator: whether an application currently reads the virtual camera.
   Optionally the phone camera is paused while nobody uses it (10 s grace period).
@@ -105,8 +112,8 @@ replaced:
 
 | Interface | Today | Planned |
 |---|---|---|
-| `IVideoDecoder` (compressed video in, BGR24 frames out, picture settings applied) | `FFmpegDecoder` | Media Foundation hardware decoding |
-| `IFrameSinkFactory` / `IFrameSink` (the virtual camera) | `SoftcamSinkFactory`: P/Invoke into `AndroidUSB.dll` (DirectShow) | the Windows 11 virtual camera (`MFCreateVirtualCamera`) |
+| `IVideoDecoder` (compressed video in, BGR24 frames out, picture settings applied) | `AdaptiveVideoDecoder` → `MediaFoundationDecoder` (Android) or `FFmpegDecoder` (iPhone, fallback) | |
+| `IFrameSinkFactory` / `IFrameSink` (the virtual camera) | `SoftcamSinkFactory`: P/Invoke into `AndroidUSB.dll` (DirectShow) | the Windows 11 virtual camera (`MFCreateVirtualCamera`; Vortice.MediaFoundation already wraps it) |
 | `IFrameSource` | `DeviceSource` → `AndroidSource` (adb + scrcpy server) or `IPhoneSource` (MJPEG/RTSP, optionally through `UsbMuxTunnel`) | |
 | `IPreferencesPersistence`, `IPreferencesStore`, `ICredentialProtector` | settings file + autostart entry, DPAPI | |
 | `IAndroidTools` (adb, scrcpy listings) | `AdbClient` | |
@@ -125,6 +132,21 @@ dotnet test AndroidCamera.sln -c Release
 
 The decoder and virtual camera tests need `ffmpeg.exe` (set `ANDROIDCAMERA_FFMPEG` or put it on
 `PATH`) and return early without it.
+
+## Media Foundation decoder
+
+`AndroidCamera.Infrastructure/MediaFoundation` uses [Vortice.MediaFoundation](https://github.com/amerkoleci/Vortice.Windows)
+and Vortice.Direct3D11: maintained, typed COM wrappers (about 3 MB added to the published folder)
+with no source generator in the build, and they also cover the later virtual-camera stage. The scrcpy
+stream is parsed by `ScrcpyPacketSource` in Core (codec id, session packets with the picture size,
+packets with a timestamp and config/key flags: the wire format of scrcpy 5.0.1), the SPS gives the
+real picture size (a size change restarts the decoder), and the MFT is the Microsoft H.264 decoder in
+low-latency mode with a D3D11 device manager. A D3D11 video processor converts NV12 to BGRA, zooms,
+letterboxes and adjusts the picture on the GPU; only the final frame is read back.
+
+Android hardware encoders often announce level 1.0 and plain Baseline, which makes the DXVA decoder
+refuse the stream and silently fall back to software decoding, so the SPS is rewritten in memory
+(level 4.2, Constrained Baseline). Without that the decoder uses about twice the CPU and none of the GPU.
 
 ## Known limitations
 

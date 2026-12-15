@@ -1,3 +1,5 @@
+using AndroidCamera.Core.Video;
+
 namespace AndroidCamera.Core.Abstractions;
 
 /// <summary>The virtual camera applications read from.</summary>
@@ -28,13 +30,17 @@ public enum DecoderInputKind
 {
     /// <summary>Raw H.264 elementary stream read from <see cref="DecoderInput.Stream"/>.</summary>
     H264Stream,
+    /// <summary>The scrcpy video stream: a codec header, then packets (timestamp, flags, size, H.264 Annex B payload).</summary>
+    ScrcpyVideo,
     /// <summary>Motion JPEG over HTTP(S) at <see cref="DecoderInput.Address"/>.</summary>
     MjpegUrl,
     /// <summary>RTSP stream at <see cref="DecoderInput.Address"/>.</summary>
     RtspUrl,
 }
 
-public sealed record DecoderInput(DecoderInputKind Kind, Stream? Stream = null, string? Address = null);
+/// <param name="Replay">Start from the packets the shared reader has kept (the last key frame onward) instead of the next live one.</param>
+/// <param name="Packets">An already opened packet reader over <see cref="Stream"/> (scrcpy only); lets two decoders share one stream.</param>
+public sealed record DecoderInput(DecoderInputKind Kind, Stream? Stream = null, string? Address = null, ScrcpyPacketSource? Packets = null, bool Replay = false);
 
 /// <summary>
 /// Decodes compressed video, applies the picture settings and delivers BGR24 frames.
@@ -42,8 +48,8 @@ public sealed record DecoderInput(DecoderInputKind Kind, Stream? Stream = null, 
 /// </summary>
 public interface IVideoDecoder
 {
-    /// <summary>Throws <see cref="CameraException"/> (NoFFmpeg) when the decoder cannot run.</summary>
-    void EnsureAvailable();
+    /// <summary>Throws <see cref="CameraException"/> (NoFFmpeg) when the decoder cannot run for these settings.</summary>
+    void EnsureAvailable(Preferences preferences);
 
     /// <param name="failure">The error kind reported, with the decoder's last message, when the stream breaks.</param>
     Task DecodeAsync(DecoderInput input, Preferences preferences, FrameSize size, FrameOutput output, CameraError failure, CancellationToken cancellationToken);
