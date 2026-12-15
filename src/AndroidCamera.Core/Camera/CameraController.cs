@@ -43,6 +43,8 @@ public sealed class CameraController : IAsyncDisposable
 
     private readonly object _settingsGate = new();
     private Preferences _settings;
+    private readonly SemaphoreSlim _applyGate = new(1, 1);
+    private FrameOutput? _output; // the output of the source run in progress, if any
 
     private readonly Channel<Func<Task>> _ops = Channel.CreateUnbounded<Func<Task>>(new() { SingleReader = true });
     private readonly Task _worker;
@@ -123,27 +125,51 @@ public sealed class CameraController : IAsyncDisposable
 
     /// <summary>
     /// Validates and persists new settings, then restarts a running stream if a
-    /// setting that affects it changed.
+    /// setting that affects it changed. Picture adjustments reach a decoder that
+    /// follows them live (<see cref="FrameOutput.LivePicture"/>) without a restart.
     /// </summary>
-    public async Task ApplyAsync(Preferences next)
+    public Task ApplyAsync(Preferences next) => UpdateAsync(_ => next);
+
+    /// <summary>
+    /// Like <see cref="ApplyAsync"/>, but computes the new settings from the current ones while no other change
+    /// is applied, so two editors changing different settings at the same time do not undo each other.
+    /// </summary>
+    public async Task<Preferences> UpdateAsync(Func<Preferences, Preferences> change)
     {
-        if (!next.IsValid()) throw CameraException.Of(CameraError.InvalidPrefs);
-        var old = Current;
-        await Task.Run(() => _persistence.Persist(old, next)).ConfigureAwait(false);
-        lock (_settingsGate) _settings = next;
-        Interlocked.Increment(ref _settingsSeq);
-        if (next.StreamPart != old.StreamPart)
+        await _applyGate.WaitAsync().ConfigureAwait(false);
+        try
         {
-            Enqueue(async () =>
+            var old = Current;
+            var next = change(old);
+            if (!next.IsValid()) throw CameraException.Of(CameraError.InvalidPrefs);
+            await Task.Run(() => _persistence.Persist(old, next)).ConfigureAwait(false);
+            lock (_settingsGate) _settings = next;
+            Interlocked.Increment(ref _settingsSeq);
+            if (next.StreamPart != old.StreamPart && NeedsRestart(old, next))
             {
-                if (IsRunning)
+                Enqueue(async () =>
                 {
-                    await StopAsync().ConfigureAwait(false);
-                    await StartAsync().ConfigureAwait(false);
-                }
-            });
+                    if (IsRunning)
+                    {
+                        await StopAsync().ConfigureAwait(false);
+                        await StartAsync().ConfigureAwait(false);
+                    }
+                });
+            }
+            return next;
+        }
+        finally
+        {
+            _applyGate.Release();
         }
     }
+
+    /// <summary>
+    /// A change of picture adjustments alone needs no restart when the running decoder follows them live,
+    /// or when no source runs right now (the next run starts with the current adjustments).
+    /// </summary>
+    private bool NeedsRestart(Preferences old, Preferences next) =>
+        !next.SameStreamExceptPicture(old) || Volatile.Read(ref _output) is { LivePicture: false };
 
     private bool IsRunning => _streamTask is { IsCompleted: false };
 
@@ -325,13 +351,22 @@ public sealed class CameraController : IAsyncDisposable
                 });
             }
             Exception? error = null;
+            // Registered before the adjustments are read: a change made meanwhile either is read here or sees this output.
+            var output = new FrameOutput(this, session.Sink, p, size);
+            Volatile.Write(ref _output, output);
             try
             {
-                await _source.RunAsync(p, new FrameOutput(this, session.Sink, p, size), srcCts.Token).ConfigureAwait(false);
+                var run = p.WithPicture(Current); // picture changes applied live since the stream started
+                output.Preferences = run;
+                await _source.RunAsync(run, output, srcCts.Token).ConfigureAwait(false);
             }
             catch (Exception e)
             {
                 error = e;
+            }
+            finally
+            {
+                Interlocked.CompareExchange(ref _output, null, output);
             }
             await srcCts.CancelAsync().ConfigureAwait(false);
             if (idleWatcher is not null) await idleWatcher.ConfigureAwait(false);
@@ -377,7 +412,17 @@ public sealed class FrameOutput
         Size = size;
     }
 
-    public Preferences Preferences { get; }
+    public Preferences Preferences { get; internal set; }
+
+    /// <summary>The picture adjustments as they are now; they may change while the stream runs.</summary>
+    public Video.PictureSettings Picture => Video.PictureSettings.From(_camera.Current);
+
+    /// <summary>
+    /// Set by a decoder that reads <see cref="Picture"/> for every frame, so picture changes need no restart.
+    /// A decoder that bakes the adjustments in at start (ffmpeg) leaves it false.
+    /// </summary>
+    public bool LivePicture { get => Volatile.Read(ref _livePicture); set => Volatile.Write(ref _livePicture, value); }
+    private bool _livePicture;
 
     /// <summary>The frame size the sink expects.</summary>
     public FrameSize Size { get; }

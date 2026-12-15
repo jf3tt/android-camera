@@ -90,6 +90,7 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddSingleton<CameraSession>();
         services.AddSingleton<CameraViewModel>();
         services.AddSingleton<SettingsViewModel>();
+        services.AddSingleton<PictureViewModel>();
         services.AddSingleton<ShellService>();
         return services.BuildServiceProvider();
     }

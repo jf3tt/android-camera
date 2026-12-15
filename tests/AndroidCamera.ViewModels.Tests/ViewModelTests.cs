@@ -60,16 +60,16 @@ public class SettingsViewModelTests
     {
         await using var h = new Harness();
         using var vm = new SettingsViewModel(h.Session, TimeSpan.FromMilliseconds(30));
-        vm.Mirror = true;
-        vm.Zoom = 120;
-        vm.Zoom = 150; // keeps editing: only the last state is applied
+        vm.PauseIdle = true;
+        vm.Rate = 10;
+        vm.Rate = 12; // keeps editing: only the last state is applied
         Assert.Equal(0, h.SavedCount);
         await Harness.Eventually(() => h.SavedCount == 1, "one save");
         await Task.Delay(80);
         Assert.Equal(1, h.SavedCount);
-        Assert.True(h.Camera.Current.Mirror);
-        Assert.Equal(150, h.Camera.Current.Zoom);
-        Assert.Equal("1.50×", vm.ZoomText);
+        Assert.True(h.Camera.Current.PauseIdle);
+        Assert.Equal(12, h.Camera.Current.Rate);
+        Assert.Equal("12 Mbps", vm.RateText);
     }
 
     [Fact]
@@ -96,25 +96,27 @@ public class SettingsViewModelTests
         await using var h = new Harness();
         using var vm = new SettingsViewModel(h.Session, TimeSpan.FromMilliseconds(30));
         h.Session.Begin();
-        await h.Camera.ApplyAsync(h.Camera.Current with { Mirror = true }); // the tray menu toggles Mirror
-        await Harness.Eventually(() => vm.Mirror, "mirror shown");
+        await h.Camera.ApplyAsync(h.Camera.Current with { Autostart = true }); // the tray menu toggles Start with Windows
+        await Harness.Eventually(() => vm.Autostart, "autostart shown");
 
-        vm.Zoom = 200; // pending edit
-        await h.Camera.ApplyAsync(h.Camera.Current with { Light = 10 });
+        vm.Rate = 4; // pending edit
+        await h.Camera.ApplyAsync(h.Camera.Current with { Light = 10 }); // the picture panel changes brightness meanwhile
         await Harness.Eventually(() => h.SavedCount >= 3, "pending edit applied");
-        Assert.Equal(200, vm.Zoom);
+        Assert.Equal(4, vm.Rate);
+        Assert.Equal(4, h.Camera.Current.Rate);
+        Assert.Equal(10, h.Camera.Current.Light); // the edit did not undo the brightness change
     }
 
     [Fact]
-    public async Task ResetRestoresDefaults()
+    public async Task ResetRestoresDefaultsButKeepsThePicture()
     {
-        await using var h = new Harness(Preferences.Defaults with { Zoom = 250, Mirror = true, Rate = 12 });
+        await using var h = new Harness(Preferences.Defaults with { Zoom = 250, Mirror = true, Rate = 12, PauseIdle = true });
         using var vm = new SettingsViewModel(h.Session, TimeSpan.FromMilliseconds(10));
-        Assert.Equal(250, vm.Zoom);
+        Assert.Equal(12, vm.Rate);
         await vm.ResetCommand.ExecuteAsync(null);
-        Assert.Equal(Preferences.Defaults, h.Camera.Current);
-        Assert.Equal(100, vm.Zoom);
-        Assert.False(vm.Mirror);
+        Assert.Equal(Preferences.Defaults with { Zoom = 250, Mirror = true }, h.Camera.Current);
+        Assert.Equal(8, vm.Rate);
+        Assert.False(vm.PauseIdle);
     }
 
     [Fact]
@@ -155,6 +157,93 @@ public class SettingsViewModelTests
         await Harness.Eventually(() => h.SavedCount == 2, "save");
         Assert.Equal("", h.Camera.Current.CameraID);
         Assert.Equal("back", h.Camera.Current.Lens);
+    }
+}
+
+public class PictureViewModelTests
+{
+    [Fact]
+    public async Task EditsApplyRightAwayAndAreSaved()
+    {
+        await using var h = new Harness();
+        using var vm = new PictureViewModel(h.Session, TimeSpan.FromMilliseconds(5));
+        Assert.False(vm.IsAdjusted);
+        Assert.False(vm.ResetCommand.CanExecute(null));
+        vm.Zoom = 120;
+        vm.Zoom = 150; // dragging: only the last value is applied
+        vm.Mirror = true;
+        Assert.True(vm.IsAdjusted);
+        Assert.True(vm.ResetCommand.CanExecute(null));
+        await Harness.Eventually(() => h.Camera.Current.Zoom == 150 && h.Camera.Current.Mirror, "applied");
+        await Task.Delay(40);
+        Assert.Equal(1, h.SavedCount);
+        Assert.Equal("1.50×", vm.ZoomText);
+    }
+
+    [Fact]
+    public async Task ValuesAreFormattedAndClamped()
+    {
+        await using var h = new Harness();
+        using var vm = new PictureViewModel(h.Session, TimeSpan.FromMilliseconds(5));
+        vm.Light = 12.4;
+        vm.Contrast = 500; // beyond the slider: clamped instead of rejected
+        vm.Color = -3;
+        Assert.Equal("+12", vm.LightText);
+        Assert.Equal("150%", vm.ContrastText);
+        Assert.Equal("0%", vm.ColorText);
+        vm.Light = -7;
+        Assert.Equal("-7", vm.LightText);
+        await Harness.Eventually(() => h.Camera.Current.Light == -7 && h.Camera.Current.Contrast == 150 && h.Camera.Current.Color == 0, "applied");
+    }
+
+    [Fact]
+    public async Task OnlyPictureSettingsAreWritten()
+    {
+        await using var h = new Harness();
+        using var picture = new PictureViewModel(h.Session, TimeSpan.FromMilliseconds(5));
+        using var settings = new SettingsViewModel(h.Session, TimeSpan.FromMilliseconds(5));
+        settings.Rate = 12;
+        picture.Contrast = 130; // both pending at once
+        await Harness.Eventually(() => h.Camera.Current.Rate == 12 && h.Camera.Current.Contrast == 130, "both applied");
+        await Task.Delay(40);
+        Assert.Equal(12, h.Camera.Current.Rate);
+        Assert.Equal(130, h.Camera.Current.Contrast);
+        Assert.Equal(130, picture.Contrast);
+        Assert.Equal(12, settings.Rate);
+    }
+
+    [Fact]
+    public async Task ResetReturnsOnlyThePictureToDefaults()
+    {
+        await using var h = new Harness(Preferences.Defaults with { Zoom = 250, Mirror = true, Light = 20, Contrast = 60, Color = 0, Rate = 12, Autostart = true });
+        using var vm = new PictureViewModel(h.Session, TimeSpan.FromMilliseconds(5));
+        Assert.Equal(250, vm.Zoom);
+        Assert.True(vm.IsAdjusted);
+        await vm.ResetCommand.ExecuteAsync(null);
+        Assert.Equal(Preferences.Defaults with { Rate = 12, Autostart = true }, h.Camera.Current);
+        Assert.Equal(100, vm.Zoom);
+        Assert.False(vm.Mirror);
+        Assert.Equal("1.00×", vm.ZoomText);
+        Assert.False(vm.IsAdjusted);
+        Assert.False(vm.ResetCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task ChangesMadeElsewhereAreShownUnlessEditing()
+    {
+        await using var h = new Harness();
+        using var vm = new PictureViewModel(h.Session, TimeSpan.FromMilliseconds(30));
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        h.Session.Begin();
+        await h.Camera.ApplyAsync(h.Camera.Current with { Mirror = true }); // the tray menu toggles Mirror
+        await Harness.Eventually(() => vm.Mirror, "mirror shown");
+
+        vm.Zoom = 200; // pending edit
+        await h.Camera.ApplyAsync(h.Camera.Current with { Rate = 4 });
+        await Harness.Eventually(() => h.Camera.Current.Zoom == 200, "pending edit applied");
+        Assert.Equal(200, vm.Zoom);
+        Assert.Equal(4, h.Camera.Current.Rate);
     }
 }
 

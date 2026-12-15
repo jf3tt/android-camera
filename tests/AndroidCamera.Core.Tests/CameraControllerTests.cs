@@ -107,6 +107,83 @@ public class CameraControllerTests
     }
 
     [Fact]
+    public async Task PictureChangesReachALiveDecoderWithoutRestart()
+    {
+        FrameOutput? seen = null;
+        SourceStep live = async (output, ct) =>
+        {
+            seen = output;
+            output.LivePicture = true; // like the Media Foundation decoder
+            try { await CameraRig.StreamFor(-1, null)(output, ct); }
+            finally { output.LivePicture = false; }
+        };
+        await using var r = Rig(null, live);
+        r.Camera.RequestStart();
+        await r.WaitStateAsync(StreamState.Streaming);
+
+        await r.Camera.ApplyAsync(r.Camera.Current with { Zoom = 150, Mirror = true, Light = 10, Contrast = 120, Color = 80 });
+        await Task.Delay(30);
+        Assert.Equal(1, r.Calls); // no restart
+        Assert.Equal(new AndroidCamera.Core.Video.PictureSettings(150, true, 10, 120, 80), seen!.Picture);
+
+        await r.Camera.ApplyAsync(r.Camera.Current with { Zoom = 200, Rate = 12 }); // a stream setting still restarts
+        await r.WaitForAsync(() => r.Calls == 2, "restart");
+    }
+
+    [Fact]
+    public async Task ANewRunStartsWithThePictureAppliedMeanwhile()
+    {
+        var drop = new TaskCompletionSource();
+        Preferences? secondRun = null;
+        SourceStep first = async (output, ct) =>
+        {
+            output.LivePicture = true;
+            output.Deliver(new byte[output.Size.FrameBytes]);
+            await drop.Task.WaitAsync(ct);
+            output.LivePicture = false;
+            throw new IOException("cable pulled");
+        };
+        SourceStep second = (output, ct) =>
+        {
+            secondRun = output.Preferences;
+            return CameraRig.StreamFor(-1, null)(output, ct);
+        };
+        await using var r = Rig(null, first, second);
+        r.Camera.RequestStart();
+        await r.WaitStateAsync(StreamState.Streaming);
+        await r.Camera.ApplyAsync(r.Camera.Current with { Zoom = 180, Mirror = true }); // applied live
+        Assert.Equal(1, r.Calls);
+        drop.SetResult(); // the stream drops and reconnects with the same stream settings
+        await r.WaitForAsync(() => secondRun is not null, "reconnect");
+        Assert.Equal(180, secondRun!.Zoom);
+        Assert.True(secondRun.Mirror);
+    }
+
+    [Fact]
+    public void PictureFieldsAreSeparateFromTheStream()
+    {
+        var p = Preferences.Defaults with { Zoom = 180, Mirror = true, Light = -5, Contrast = 90, Color = 150 };
+        Assert.True(p.SameStreamExceptPicture(Preferences.Defaults));
+        Assert.True((p with { Autostart = true }).SameStreamExceptPicture(Preferences.Defaults));
+        Assert.False((p with { Rate = 4 }).SameStreamExceptPicture(Preferences.Defaults));
+        Assert.Equal(p, Preferences.Defaults.WithPicture(p));
+        Assert.Equal(Preferences.Defaults, p.WithPicture(Preferences.Defaults));
+    }
+
+    [Fact]
+    public async Task ConcurrentUpdatesDoNotUndoEachOther()
+    {
+        await using var r = Rig(null, CameraRig.StreamFor(-1, null));
+        await Task.WhenAll(
+            r.Camera.UpdateAsync(p => p with { Zoom = 150 }),
+            r.Camera.UpdateAsync(p => p with { Rate = 12 }),
+            r.Camera.UpdateAsync(p => p with { Mirror = true }));
+        Assert.Equal(150, r.Camera.Current.Zoom);
+        Assert.Equal(12, r.Camera.Current.Rate);
+        Assert.True(r.Camera.Current.Mirror);
+    }
+
+    [Fact]
     public async Task ApplyRejectsInvalidAndPersistFailure()
     {
         await using var r = Rig(null, CameraRig.StreamFor(-1, null));

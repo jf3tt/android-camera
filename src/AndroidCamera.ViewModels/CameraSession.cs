@@ -82,6 +82,13 @@ public sealed class CameraSession : IAsyncDisposable
         _phone.Refresh(); // the source may have changed to Android
     }
 
+    /// <summary>Applies a change computed from the current settings (see <see cref="CameraController.UpdateAsync"/>).</summary>
+    public async Task UpdateAsync(Func<Preferences, Preferences> change)
+    {
+        await _camera.UpdateAsync(change).ConfigureAwait(false);
+        _phone.Refresh();
+    }
+
     public void RefreshCameras() => _phone.ListCameras();
 
     private void OnMonitorUpdated(MonitorState state, bool sentPicture)
