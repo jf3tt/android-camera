@@ -16,9 +16,9 @@ Download `AndroidCamera-<version>-win-x64-setup.exe` from the
 [latest release](https://github.com/jf3tt/android-camera/releases/latest) (check it against the
 `.sha256` file next to it) and run it. Setup asks for administrator rights once (UAC), installs into
 `%ProgramFiles%\Android USB Camera` and registers the Windows 11 virtual camera, so no manual step is needed.
-The wizard is in English or Russian (from the Windows display language) and follows the light or dark theme.
+The wizard follows the light or dark theme.
 
-![Setup wizard](docs/images/installer-wizard-ru.png)
+![Setup wizard](docs/images/installer-wizard.png)
 
 - Options: a desktop shortcut and "Start with Windows" (both off by default; the Start menu shortcut is
   always created). The app starts when Setup finishes.

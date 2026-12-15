@@ -62,7 +62,6 @@ WizardSmallImageFileDynamicDark=wizard-small-100.png,wizard-small-200.png
 SetupIconFile=..\src\AndroidCamera.App\Assets\AppIcon.ico
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
-ShowLanguageDialog=auto
 ; The installer stops the running app itself (PrepareToInstall), so no Restart Manager page.
 CloseApplications=no
 RestartApplications=no
@@ -79,29 +78,18 @@ SignedUninstaller=yes
 
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
-Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [CustomMessages]
-en.AutostartTask=Start with &Windows (in the notification area)
-ru.AutostartTask=Запускать вместе с &Windows (в области уведомлений)
-en.StartupGroup=Startup:
-ru.StartupGroup=Автозапуск:
-en.RegisteringCamera=Registering the Windows virtual camera...
-ru.RegisteringCamera=Регистрация виртуальной камеры Windows...
-en.RegisterFailed=The virtual camera could not be registered (code %1). The Android stream will not work until it is. See the setup log, then run Setup again.
-ru.RegisterFailed=Не удалось зарегистрировать виртуальную камеру (код %1). Поток с Android не заработает, пока она не зарегистрирована. Подробности в журнале установки; запустите установку ещё раз.
-en.UnregisterFailed=The virtual camera files could not be removed completely: Windows Camera Frame Server still uses them. Restart Windows and delete "%1" if it remains.
-ru.UnregisterFailed=Файлы виртуальной камеры удалены не полностью: их ещё использует служба Windows Camera Frame Server. Перезагрузите Windows и удалите «%1», если папка останется.
-en.UninstallTitle=Uninstall Android USB Camera
-ru.UninstallTitle=Удаление Android USB Camera
-en.UninstallPrompt=Android USB Camera and its virtual camera will be removed from this computer.
-ru.UninstallPrompt=Android USB Camera и её виртуальная камера будут удалены с компьютера.
-en.PurgeUserData=Also delete my &settings (%APPDATA%\AndroidCamera)
-ru.PurgeUserData=Удалить также мои &настройки (%APPDATA%\AndroidCamera)
-en.UninstallButton=&Uninstall
-ru.UninstallButton=&Удалить
-en.CancelButton=Cancel
-ru.CancelButton=Отмена
+AutostartTask=Start with &Windows (in the notification area)
+StartupGroup=Startup:
+RegisteringCamera=Registering the Windows virtual camera...
+RegisterFailed=The virtual camera could not be registered (code %1). The Android stream will not work until it is. See the setup log, then run Setup again.
+UnregisterFailed=The virtual camera files could not be removed completely: Windows Camera Frame Server still uses them. Restart Windows and delete "%1" if it remains.
+UninstallTitle=Uninstall Android USB Camera
+UninstallPrompt=Android USB Camera and its virtual camera will be removed from this computer.
+PurgeUserData=Also delete my &settings (%APPDATA%\AndroidCamera)
+UninstallButton=&Uninstall
+CancelButton=Cancel
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
