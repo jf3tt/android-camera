@@ -12,6 +12,7 @@ public sealed class AndroidSource(AdbClient adb, ScrcpyLocation scrcpy, IVideoDe
 {
     public async Task RunAsync(Preferences p, FrameOutput output, CancellationToken ct)
     {
+        output.LiveCameraControls = true; // white balance and focus follow over the control socket (CameraControlChannel)
         string state;
         try
         {
@@ -54,7 +55,8 @@ public sealed class AndroidSource(AdbClient adb, ScrcpyLocation scrcpy, IVideoDe
             "shell", $"CLASSPATH={jar}", "app_process", "/", "com.genymobile.scrcpy.Server", ScrcpyLocation.Version,
             $"scid={id}", "tunnel_forward=true", "video_source=camera", CameraArg(p), $"camera_size={p.Size}",
             $"camera_fps={p.FPS}", $"video_bit_rate={p.Rate * 1_000_000}",
-            "audio=false", "control=false", "send_device_meta=false", "send_dummy_byte=true", "cleanup=false",
+            // control=true: white balance and focus changes go over the control socket (CameraControlChannel)
+            "audio=false", "control=true", "send_device_meta=false", "send_dummy_byte=true", "cleanup=false",
             .. CameraControlArgs(p),
         ];
         using var server = adb.StartAdb(serverArgs);
@@ -64,6 +66,7 @@ public sealed class AndroidSource(AdbClient adb, ScrcpyLocation scrcpy, IVideoDe
             if (string.IsNullOrWhiteSpace(line)) return;
             serverLog.AppendLine(line);
             log.LogInformation("scrcpy-server: {Line}", line.Trim());
+            if (CameraCapabilities.TryParse(line) is { } caps) output.ReportCapabilities(caps);
         }
         server.OutputDataReceived += (_, e) => OnLine(e.Data);
         server.ErrorDataReceived += (_, e) => OnLine(e.Data);
@@ -86,8 +89,25 @@ public sealed class AndroidSource(AdbClient adb, ScrcpyLocation scrcpy, IVideoDe
             {
                 var stream = client.GetStream();
                 using var closeOnCancel = ct.Register(() => client.Dispose());
-                await decoder.DecodeAsync(new DecoderInput(DecoderInputKind.ScrcpyVideo, output.Counted(stream)),
-                    p, output.Size, output, CameraError.AndroidStream, ct).ConfigureAwait(false);
+                // The server accepts the control socket right after the video one, before it streams.
+                using var control = await CameraControlChannel.ConnectAsync($"127.0.0.1:{port}", p, log, ct).ConfigureAwait(false);
+                using var closeControlOnCancel = ct.Register(() => control?.Dispose());
+                if (control is null) output.LiveCameraControls = false; // changes restart the stream instead
+                try
+                {
+                    if (control is not null)
+                    {
+                        output.CameraControls = control.SendAsync;
+                        // A change made since the settings were read did not see the channel: send it now.
+                        await control.SendAsync(output.Settings).ConfigureAwait(false);
+                    }
+                    await decoder.DecodeAsync(new DecoderInput(DecoderInputKind.ScrcpyVideo, output.Counted(stream)),
+                        p, output.Size, output, CameraError.AndroidStream, ct).ConfigureAwait(false);
+                }
+                finally
+                {
+                    output.CameraControls = null;
+                }
             }
         }
         finally
@@ -103,8 +123,8 @@ public sealed class AndroidSource(AdbClient adb, ScrcpyLocation scrcpy, IVideoDe
     /// </summary>
     internal static IEnumerable<string> CameraControlArgs(Preferences p)
     {
-        if (p.WhiteBalance != WhiteBalanceChoice.Auto) yield return "camera_awb=" + p.WhiteBalance;
-        if (p.Focus != FocusChoice.Continuous) yield return "camera_af=" + p.Focus;
+        if (p.WhiteBalance != WhiteBalanceChoice.Auto) yield return "camera_awb=" + p.ServerWhiteBalance;
+        if (p.Focus != FocusChoice.Continuous) yield return "camera_af=" + p.ServerFocus;
     }
 
     /// <summary>Selects a specific camera when one was chosen, otherwise the facing.</summary>

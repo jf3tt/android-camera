@@ -170,6 +170,110 @@ public class CameraControllerTests
         Assert.Equal(Preferences.Defaults, p.WithPicture(Preferences.Defaults));
     }
 
+    /// <summary>A source like AndroidSource: follows white balance and focus live and records what it was sent.</summary>
+    private static SourceStep LiveControls(List<Preferences> sent, bool live = true) => async (output, ct) =>
+    {
+        output.LiveCameraControls = live;
+        output.LivePicture = true;
+        if (live)
+        {
+            output.CameraControls = p =>
+            {
+                lock (sent) sent.Add(p);
+                return Task.CompletedTask;
+            };
+        }
+        await CameraRig.StreamFor(-1, null)(output, ct);
+    };
+
+    [Fact]
+    public async Task WhiteBalanceAndFocusChangeLiveWithoutRestartingTheStream()
+    {
+        var sent = new List<Preferences>();
+        await using var r = Rig(null, LiveControls(sent));
+        r.Camera.RequestStart();
+        await r.WaitStateAsync(StreamState.Streaming);
+        await r.Camera.UpdateAsync(p => p with { WhiteBalance = WhiteBalanceChoice.Manual, WhiteBalanceKelvin = 3200 });
+        await r.Camera.UpdateAsync(p => p with { Focus = FocusChoice.Manual, FocusPosition = 40 });
+        await r.Camera.UpdateAsync(p => p with { Zoom = 150 }); // picture only: no message to the camera
+        await Task.Delay(50);
+        Assert.Equal(1, r.Calls); // never restarted
+        Assert.Equal(1, r.Sink.Opens);
+        Assert.Equal(0, r.Sink.Closed);
+        lock (sent)
+        {
+            Assert.Equal(2, sent.Count);
+            Assert.Equal("manual:3200", sent[0].ServerWhiteBalance);
+            Assert.Equal("manual:40", sent[1].ServerFocus);
+        }
+    }
+
+    [Fact]
+    public async Task ASourceWithoutLiveControlsRestartsButKeepsTheVirtualCamera()
+    {
+        await using var r = Rig(null, LiveControls([], live: false));
+        r.Camera.RequestStart();
+        await r.WaitStateAsync(StreamState.Streaming);
+        await r.Camera.UpdateAsync(p => p with { WhiteBalance = WhiteBalanceChoice.Lock });
+        await r.WaitForAsync(() => r.Calls == 2 && r.Camera.Status.State == StreamState.Streaming, "restart");
+        Assert.Equal(1, r.Sink.Opens); // applications keep the same camera
+        Assert.Equal(0, r.Sink.Closed);
+    }
+
+    [Fact]
+    public async Task ARestartKeepsTheVirtualCameraUnlessItsSizeChanges()
+    {
+        await using var r = Rig(null, CameraRig.StreamFor(-1, null));
+        r.Camera.RequestStart();
+        await r.WaitStateAsync(StreamState.Streaming);
+        await r.Camera.UpdateAsync(p => p with { Rate = 12, FPS = "24" });
+        await r.WaitForAsync(() => r.Calls == 2 && r.Camera.Status.State == StreamState.Streaming, "restart");
+        Assert.Equal(1, r.Sink.Opens);
+        Assert.Equal(0, r.Sink.Closed);
+        Assert.Equal(ConsumerState.NotInUse, r.Camera.Consumer); // still watched
+
+        await r.Camera.UpdateAsync(p => p with { Size = "1920x1080" }); // a new size needs a new camera
+        await r.WaitForAsync(() => r.Calls == 3 && r.Camera.Status.State == StreamState.Streaming, "restart with a new size");
+        Assert.Equal(2, r.Sink.Opens);
+        Assert.Equal(1, r.Sink.Closed);
+
+        r.Camera.RequestStop();
+        await r.WaitStateAsync(StreamState.Stopped);
+        await r.WaitForAsync(() => r.Sink.Closed == 2, "the camera closed on stop");
+    }
+
+    [Fact]
+    public async Task CapabilitiesAreReportedAndForgottenWhenTheCameraChanges()
+    {
+        var caps = CameraCapabilities.TryParse("[server] INFO: acam-caps: awb=auto,lock,manual kelvin=2000-10000 af=continuous,lock,manual focus=10.00")!;
+        SourceStep report = async (output, ct) =>
+        {
+            output.ReportCapabilities(caps);
+            await CameraRig.StreamFor(-1, null)(output, ct);
+        };
+        await using var r = Rig(null, report);
+        var changes = 0;
+        r.Camera.CapabilitiesChanged += () => Interlocked.Increment(ref changes);
+        r.Camera.RequestStart();
+        await r.WaitForAsync(() => r.Camera.Capabilities is not null, "capabilities");
+        Assert.Same(caps, r.Camera.Capabilities);
+        await r.Camera.UpdateAsync(p => p with { Lens = "front" });
+        Assert.True(r.Camera.Capabilities is null || r.Calls > 1); // cleared, then reported again by the restarted stream
+        Assert.True(Volatile.Read(ref changes) >= 2);
+    }
+
+    [Fact]
+    public void CameraControlFieldsAreSeparateFromTheStream()
+    {
+        var p = Preferences.Defaults with { WhiteBalance = WhiteBalanceChoice.Manual, WhiteBalanceKelvin = 4000, Focus = FocusChoice.Manual, FocusPosition = 10 };
+        Assert.True(p.SameStreamExceptCameraControls(Preferences.Defaults));
+        Assert.True((p with { Zoom = 150 }).SameStreamExceptPanel(Preferences.Defaults));
+        Assert.False((p with { Zoom = 150 }).SameStreamExceptCameraControls(Preferences.Defaults));
+        Assert.False((p with { FPS = "15" }).SameStreamExceptPanel(Preferences.Defaults));
+        Assert.Equal(p, Preferences.Defaults.WithCameraControls(p));
+        Assert.Equal(Preferences.Defaults, p.WithPanel(Preferences.Defaults));
+    }
+
     [Fact]
     public async Task ConcurrentUpdatesDoNotUndoEachOther()
     {

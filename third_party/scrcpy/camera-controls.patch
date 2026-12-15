@@ -1,5 +1,5 @@
 diff --git a/server/src/main/java/com/genymobile/scrcpy/Options.java b/server/src/main/java/com/genymobile/scrcpy/Options.java
-index 26a6ba9..7ffa84a 100644
+index 26a6ba9..cce41d4 100644
 --- a/server/src/main/java/com/genymobile/scrcpy/Options.java
 +++ b/server/src/main/java/com/genymobile/scrcpy/Options.java
 @@ -9,6 +9,7 @@ import com.genymobile.scrcpy.model.Orientation;
@@ -45,7 +45,7 @@ index 26a6ba9..7ffa84a 100644
 +                    options.cameraAwb = value;
 +                    break;
 +                case "camera_af":
-+                    if (!"continuous".equals(value) && !"lock".equals(value)) {
++                    if (!CameraCapture.isValidAf(value)) {
 +                        throw new IllegalArgumentException("Unsupported camera_af value: " + value);
 +                    }
 +                    options.cameraAf = value;
@@ -53,8 +53,62 @@ index 26a6ba9..7ffa84a 100644
                  case "new_display":
                      options.newDisplay = parseNewDisplay(value);
                      break;
+diff --git a/server/src/main/java/com/genymobile/scrcpy/control/ControlMessage.java b/server/src/main/java/com/genymobile/scrcpy/control/ControlMessage.java
+index 777873b..5afe1c0 100644
+--- a/server/src/main/java/com/genymobile/scrcpy/control/ControlMessage.java
++++ b/server/src/main/java/com/genymobile/scrcpy/control/ControlMessage.java
+@@ -30,6 +30,8 @@ public final class ControlMessage {
+     public static final int TYPE_CAMERA_ZOOM_OUT = 20;
+     public static final int TYPE_RESIZE_DISPLAY = 21;
+     public static final int TYPE_SCAN_FILE = 22;
++    // Android USB Camera: white balance and focus, "awb=<value> af=<value>" (see CameraCapture.setControls)
++    public static final int TYPE_CAMERA_SET_CONTROLS = 96;
+ 
+     public static final long SEQUENCE_INVALID = 0;
+ 
+@@ -188,6 +190,13 @@ public final class ControlMessage {
+         return msg;
+     }
+ 
++    public static ControlMessage createCameraSetControls(String controls) {
++        ControlMessage msg = new ControlMessage();
++        msg.type = TYPE_CAMERA_SET_CONTROLS;
++        msg.text = controls;
++        return msg;
++    }
++
+     public static ControlMessage createScanFile(String path) {
+         ControlMessage msg = new ControlMessage();
+         msg.type = TYPE_SCAN_FILE;
+diff --git a/server/src/main/java/com/genymobile/scrcpy/control/ControlMessageReader.java b/server/src/main/java/com/genymobile/scrcpy/control/ControlMessageReader.java
+index b2591d6..e81fb1f 100644
+--- a/server/src/main/java/com/genymobile/scrcpy/control/ControlMessageReader.java
++++ b/server/src/main/java/com/genymobile/scrcpy/control/ControlMessageReader.java
+@@ -64,6 +64,8 @@ public class ControlMessageReader {
+                 return parseResizeDisplay();
+             case ControlMessage.TYPE_SCAN_FILE:
+                 return parseScanFile();
++            case ControlMessage.TYPE_CAMERA_SET_CONTROLS:
++                return ControlMessage.createCameraSetControls(parseString());
+             default:
+                 throw new ControlProtocolException("Unknown event type: " + type);
+         }
+diff --git a/server/src/main/java/com/genymobile/scrcpy/control/Controller.java b/server/src/main/java/com/genymobile/scrcpy/control/Controller.java
+index 55d6e11..5ebb192 100644
+--- a/server/src/main/java/com/genymobile/scrcpy/control/Controller.java
++++ b/server/src/main/java/com/genymobile/scrcpy/control/Controller.java
+@@ -432,6 +432,9 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
+                 case ControlMessage.TYPE_CAMERA_ZOOM_OUT:
+                     cameraCapture.zoomOut();
+                     return true;
++                case ControlMessage.TYPE_CAMERA_SET_CONTROLS:
++                    cameraCapture.setControls(msg.getText());
++                    return true;
+                 default:
+                     // fall through
+             }
 diff --git a/server/src/main/java/com/genymobile/scrcpy/video/CameraCapture.java b/server/src/main/java/com/genymobile/scrcpy/video/CameraCapture.java
-index fb52969..4e0d425 100644
+index fb52969..5c9dc21 100644
 --- a/server/src/main/java/com/genymobile/scrcpy/video/CameraCapture.java
 +++ b/server/src/main/java/com/genymobile/scrcpy/video/CameraCapture.java
 @@ -25,6 +25,8 @@ import android.hardware.camera2.CameraDevice;
@@ -66,31 +120,38 @@ index fb52969..4e0d425 100644
  import android.hardware.camera2.params.OutputConfiguration;
  import android.hardware.camera2.params.SessionConfiguration;
  import android.hardware.camera2.params.StreamConfigurationMap;
-@@ -66,6 +68,9 @@ public class CameraCapture extends SurfaceCapture {
+@@ -66,6 +68,11 @@ public class CameraCapture extends SurfaceCapture {
      private final Orientation captureOrientation;
      private final float angle;
      private final boolean initialTorch;
-+    // White balance: "auto", "lock" (automatic until it settles, then locked) or a fixed preset; focus: "continuous" or "lock"
-+    private final String awb;
-+    private final String af;
++    // White balance: "auto", "lock" (automatic until it settles, then locked), a preset or "manual:<kelvin>";
++    // focus: "continuous", "lock" (continuous until focused, then locked) or "manual:<0-100>" (0 = infinity).
++    // Changed at run time by setControls(); read and written on the camera thread once the camera runs.
++    private String awb;
++    private String af;
      private float zoom;
  
      private VideoConstraints videoConstraints;
-@@ -89,6 +94,13 @@ public class CameraCapture extends SurfaceCapture {
+@@ -89,6 +96,18 @@ public class CameraCapture extends SurfaceCapture {
      private boolean started;
      private CaptureRequest.Builder requestBuilder;
      private CameraCaptureSession currentSession;
-+    private long sessionStartNanos;
++    private long lockStartNanos;
 +    private boolean awbLocked;
 +    private boolean afLocked;
++    private CameraControls controls; // what this camera supports, read when the first session is configured
++    private Integer templateAfMode;
++    private Integer templateColorCorrectionMode;
++    private long gainsLogNanos; // when to log the resulting white balance gains once (diagnostics), 0 = done
 +
 +    private static final long LOCK_MIN_NANOS = 1_500_000_000L; // let the 3A start before trusting "converged"
 +    private static final long AWB_LOCK_TIMEOUT_NANOS = 8_000_000_000L;
 +    private static final long AF_LOCK_TIMEOUT_NANOS = 5_000_000_000L;
++    private static final long LIVE_LOCK_DELAY_NANOS = 300_000_000L; // 3A already runs when "lock" is chosen live
  
      public CameraCapture(Options options) {
          this.explicitCameraId = options.getCameraId();
-@@ -103,6 +115,73 @@ public class CameraCapture extends SurfaceCapture {
+@@ -103,6 +122,193 @@ public class CameraCapture extends SurfaceCapture {
          this.angle = options.getAngle();
          this.initialTorch = options.getCameraTorch();
          this.zoom = options.getCameraZoom();
@@ -99,10 +160,31 @@ index fb52969..4e0d425 100644
 +    }
 +
 +    public static boolean isValidAwb(String value) {
-+        return "auto".equals(value) || "lock".equals(value) || awbPreset(value) != null;
++        return "auto".equals(value) || "lock".equals(value) || awbPreset(value) != null
++                || manualValue(value, CameraControls.MIN_KELVIN, CameraControls.MAX_KELVIN) >= 0;
 +    }
 +
-+    private static Integer awbPreset(String value) {
++    public static boolean isValidAf(String value) {
++        return "continuous".equals(value) || "lock".equals(value) || manualValue(value, 0, 100) >= 0;
++    }
++
++    /** The number in "manual:N" when it lies in [min, max], otherwise -1. */
++    static int manualValue(String value, int min, int max) {
++        if (value == null || !value.startsWith("manual:")) {
++            return -1;
++        }
++        try {
++            int n = Integer.parseInt(value.substring(7));
++            return n >= min && n <= max ? n : -1;
++        } catch (NumberFormatException e) {
++            return -1;
++        }
++    }
++
++    static Integer awbPreset(String value) {
++        if (value == null) {
++            return null;
++        }
 +        switch (value) {
 +            case "daylight":
 +                return CaptureRequest.CONTROL_AWB_MODE_DAYLIGHT;
@@ -123,14 +205,113 @@ index fb52969..4e0d425 100644
 +        }
 +    }
 +
++    /**
++     * Changes white balance and focus while the camera runs, without reconfiguring the session (the video stream goes on).
++     * {@code text} is "awb=<value> af=<value>" (either may be left out), with the values of the camera_awb and camera_af options.
++     */
++    public void setControls(String text) {
++        String newAwb = null;
++        String newAf = null;
++        for (String token : text.trim().split("\\s+")) {
++            if (token.startsWith("awb=") && isValidAwb(token.substring(4))) {
++                newAwb = token.substring(4);
++            } else if (token.startsWith("af=") && isValidAf(token.substring(3))) {
++                newAf = token.substring(3);
++            } else if (!token.isEmpty()) {
++                Ln.w("Ignore camera control: " + token);
++            }
++        }
++        final String awbValue = newAwb;
++        final String afValue = newAf;
++        cameraHandler.post(() -> {
++            assertCameraThread();
++            boolean awbChanged = awbValue != null && !awbValue.equals(awb);
++            boolean afChanged = afValue != null && !afValue.equals(af);
++            if (!awbChanged && !afChanged) {
++                return;
++            }
++            if (awbChanged) {
++                awb = awbValue;
++            }
++            if (afChanged) {
++                af = afValue;
++            }
++            if (currentSession == null || requestBuilder == null || highSpeed) {
++                return; // applied when the session is configured
++            }
++            try {
++                applyControls(currentSession, awbChanged, afChanged, true);
++                setRepeatingRequest(currentSession, requestBuilder.build());
++            } catch (CameraAccessException | IllegalStateException | IllegalArgumentException e) {
++                Ln.w("Could not change the camera white balance or focus", e);
++            }
++        });
++    }
++
++    /** Sets white balance and/or focus in requestBuilder from awb and af. Camera thread. */
++    private void applyControls(CameraCaptureSession session, boolean wb, boolean focus, boolean live) throws CameraAccessException {
++        CaptureRequest.Builder b = requestBuilder;
++        if (wb) {
++            awbLocked = false;
++            b.set(CaptureRequest.CONTROL_AWB_LOCK, false);
++            int kelvin = manualValue(awb, CameraControls.MIN_KELVIN, CameraControls.MAX_KELVIN);
++            Integer preset = awbPreset(awb);
++            if (kelvin > 0 && controls.manualWhiteBalance(b, kelvin)) {
++                Ln.i("Set camera white balance: " + kelvin + " K");
++            } else {
++                b.set(CaptureRequest.CONTROL_AWB_MODE, preset != null && controls.hasAwbMode(preset) ? preset : CaptureRequest.CONTROL_AWB_MODE_AUTO);
++                if (templateColorCorrectionMode != null) {
++                    b.set(CaptureRequest.COLOR_CORRECTION_MODE, templateColorCorrectionMode);
++                }
++                if (live || preset != null) {
++                    Ln.i("Set camera white balance: " + awb);
++                }
++            }
++            gainsLogNanos = System.nanoTime() + 2_000_000_000L;
++        }
++        if (focus) {
++            if (afLocked) {
++                // Release the lens that the "lock" trigger holds
++                afLocked = false;
++                b.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_CANCEL);
++                session.capture(b.build(), null, cameraHandler);
++                b.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_IDLE);
++            }
++            int position = manualValue(af, 0, 100);
++            if (position >= 0 && controls.manualFocus()) {
++                float diopters = controls.focusDistance(position);
++                b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF);
++                b.set(CaptureRequest.LENS_FOCUS_DISTANCE, diopters);
++                Ln.i("Set camera focus: " + position + "% (" + diopters + " diopters)");
++            } else {
++                if (templateAfMode != null) {
++                    b.set(CaptureRequest.CONTROL_AF_MODE, templateAfMode);
++                }
++                if (live) {
++                    Ln.i("Set camera focus: " + af);
++                }
++            }
++        }
++        // "lock" waits for 3A to settle; when chosen live, it has been running already
++        lockStartNanos = System.nanoTime() - (live ? LOCK_MIN_NANOS - LIVE_LOCK_DELAY_NANOS : 0);
++    }
++
 +    /** Called for every completed frame on the camera thread: locks white balance and focus once they have settled. */
 +    private void checkLocks(CameraCaptureSession session, TotalCaptureResult result) {
-+        boolean wantAwb = "lock".equals(awb) && !awbLocked;
-+        boolean wantAf = "lock".equals(af) && !afLocked;
-+        if ((!wantAwb && !wantAf) || session != currentSession || requestBuilder == null || highSpeed) {
++        if (session != currentSession || requestBuilder == null || highSpeed) {
 +            return;
 +        }
-+        long elapsed = System.nanoTime() - sessionStartNanos;
++        if (gainsLogNanos != 0 && System.nanoTime() > gainsLogNanos) {
++            gainsLogNanos = 0;
++            Ln.d("Camera white balance gains: " + result.get(CaptureResult.COLOR_CORRECTION_GAINS) + ", AWB state "
++                    + result.get(CaptureResult.CONTROL_AWB_STATE));
++        }
++        boolean wantAwb = "lock".equals(awb) && !awbLocked && controls.awbLock();
++        boolean wantAf = "lock".equals(af) && !afLocked && controls.continuousFocus();
++        if (!wantAwb && !wantAf) {
++            return;
++        }
++        long elapsed = System.nanoTime() - lockStartNanos;
 +        if (elapsed < LOCK_MIN_NANOS) {
 +            return;
 +        }
@@ -164,19 +345,31 @@ index fb52969..4e0d425 100644
      }
  
      @Override
-@@ -326,10 +405,18 @@ public class CameraCapture extends SurfaceCapture {
+@@ -306,6 +512,10 @@ public class CameraCapture extends SurfaceCapture {
+                 try {
+                     CameraCharacteristics characteristics = cameraManager.getCameraCharacteristics(cameraId);
+                     zoomRange = characteristics.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE);
++                    if (controls == null) {
++                        controls = new CameraControls(characteristics);
++                        Ln.i("acam-caps: " + controls.describe());
++                    }
+                 } catch (CameraAccessException e) {
+                     Ln.w("Could not get camera characteristics");
+                 }
+@@ -326,10 +536,18 @@ public class CameraCapture extends SurfaceCapture {
                          Ln.i("Set camera zoom: " + zoom);
                          requestBuilder.set(CaptureRequest.CONTROL_ZOOM_RATIO, zoom);
                      }
-+                    Integer awbMode = awbPreset(awb);
-+                    if (awbMode != null) {
-+                        Ln.i("Set camera white balance: " + awb);
-+                        requestBuilder.set(CaptureRequest.CONTROL_AWB_MODE, awbMode);
+-
++                    if (controls == null) {
++                        controls = CameraControls.NONE;
 +                    }
- 
-+                    awbLocked = false;
-+                    afLocked = false;
-+                    sessionStartNanos = System.nanoTime();
++                    templateAfMode = requestBuilder.get(CaptureRequest.CONTROL_AF_MODE);
++                    templateColorCorrectionMode = requestBuilder.get(CaptureRequest.COLOR_CORRECTION_MODE);
++                    afLocked = false; // a new session starts without the trigger
++                    if (!highSpeed) {
++                        applyControls(session, true, true, false);
++                    }
 +                    currentSession = session;
                      CaptureRequest request = requestBuilder.build();
                      setRepeatingRequest(session, request);
@@ -184,7 +377,7 @@ index fb52969..4e0d425 100644
                  } catch (CameraAccessException e) {
                      Ln.e("Camera error", e);
                      disconnected.set(true);
-@@ -457,6 +544,11 @@ public class CameraCapture extends SurfaceCapture {
+@@ -457,6 +675,11 @@ public class CameraCapture extends SurfaceCapture {
                  // Called for each frame captured, do nothing
              }
  
@@ -196,3 +389,391 @@ index fb52969..4e0d425 100644
              @Override
              public void onCaptureFailed(CameraCaptureSession session, CaptureRequest request, CaptureFailure failure) {
                  Ln.w("Camera capture failed: frame " + failure.getFrameNumber());
+diff --git a/server/src/main/java/com/genymobile/scrcpy/video/CameraControls.java b/server/src/main/java/com/genymobile/scrcpy/video/CameraControls.java
+new file mode 100644
+index 0000000..ed23cb8
+--- /dev/null
++++ b/server/src/main/java/com/genymobile/scrcpy/video/CameraControls.java
+@@ -0,0 +1,382 @@
++package com.genymobile.scrcpy.video;
++
++import com.genymobile.scrcpy.util.Ln;
++
++import android.annotation.TargetApi;
++import android.hardware.camera2.CameraCharacteristics;
++import android.hardware.camera2.CaptureRequest;
++import android.hardware.camera2.params.ColorSpaceTransform;
++import android.hardware.camera2.params.RggbChannelVector;
++import android.os.Build;
++import android.util.Range;
++
++import java.util.Locale;
++
++/**
++ * The white balance and focus controls a camera supports (Android USB Camera), and manual white balance by colour temperature.
++ *
++ * Camera2 has no colour temperature before Android 16 (and few cameras support COLOR_CORRECTION_MODE_CCT even then), so a
++ * temperature is turned into white balance gains and a colour matrix from the sensor calibration that RAW-capable cameras
++ * publish (the DNG colour model: reference illuminants, XYZ-to-camera and forward matrices, interpolated by 1/T; see the
++ * constructor for why the calibration transforms are not used).
++ */
++final class CameraControls {
++
++    static final int MIN_KELVIN = 2000;
++    static final int MAX_KELVIN = 10000;
++
++    static final CameraControls NONE = new CameraControls();
++
++    private static final String[] PRESET_NAMES = {"daylight", "cloudy", "shade", "twilight", "fluorescent", "warm-fluorescent", "incandescent"};
++    private static final int[] PRESET_MODES = {
++            CaptureRequest.CONTROL_AWB_MODE_DAYLIGHT, CaptureRequest.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT, CaptureRequest.CONTROL_AWB_MODE_SHADE,
++            CaptureRequest.CONTROL_AWB_MODE_TWILIGHT, CaptureRequest.CONTROL_AWB_MODE_FLUORESCENT,
++            CaptureRequest.CONTROL_AWB_MODE_WARM_FLUORESCENT, CaptureRequest.CONTROL_AWB_MODE_INCANDESCENT,
++    };
++
++    // XYZ (D50) to linear sRGB (D65), Bradford-adapted
++    private static final double[] XYZ_D50_TO_SRGB = {
++            3.1338561, -1.6168667, -0.4906146,
++            -0.9787684, 1.9161415, 0.0334540,
++            0.0719453, -0.2289914, 1.4052427,
++    };
++
++    private final int[] awbModes;
++    private final boolean awbLock;
++    private final boolean continuousFocus;
++    private final float minFocusDiopters; // > 0 when the lens can be focused manually
++    private final boolean cct;
++    private final int minKelvin;
++    private final int maxKelvin;
++
++    // Calibration for manual white balance without CCT (null when not available)
++    private final double t1;
++    private final double t2;
++    private final double[] cm1;
++    private final double[] cm2;
++    private final double[] cc1;
++    private final double[] cc2;
++    private final double[] fm1;
++    private final double[] fm2;
++
++    private CameraControls() {
++        awbModes = new int[0];
++        awbLock = false;
++        continuousFocus = false;
++        minFocusDiopters = 0;
++        cct = false;
++        minKelvin = MIN_KELVIN;
++        maxKelvin = MAX_KELVIN;
++        t1 = t2 = 0;
++        cm1 = cm2 = cc1 = cc2 = fm1 = fm2 = null;
++    }
++
++    CameraControls(CameraCharacteristics c) {
++        int[] modes = c.get(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES);
++        awbModes = modes != null ? modes : new int[0];
++        awbLock = Boolean.TRUE.equals(c.get(CameraCharacteristics.CONTROL_AWB_LOCK_AVAILABLE));
++        int[] afModes = c.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
++        continuousFocus = contains(afModes, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
++                || contains(afModes, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
++        Float minFocus = c.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE);
++        minFocusDiopters = contains(afModes, CaptureRequest.CONTROL_AF_MODE_OFF) && minFocus != null && minFocus > 0 ? minFocus : 0;
++
++        boolean awbOff = contains(awbModes, CaptureRequest.CONTROL_AWB_MODE_OFF);
++        int[] kelvinRange = cctRange(c);
++        cct = awbOff && kelvinRange != null;
++        int[] capabilities = c.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES);
++        boolean postProcessing = contains(capabilities, CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_POST_PROCESSING);
++        double[] colorMatrix1 = matrix(c.get(CameraCharacteristics.SENSOR_COLOR_TRANSFORM1));
++        double[] forwardMatrix1 = matrix(c.get(CameraCharacteristics.SENSOR_FORWARD_MATRIX1));
++        Integer illuminant1 = c.get(CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT1);
++        if (!cct && awbOff && postProcessing && colorMatrix1 != null && forwardMatrix1 != null && illuminant1 != null) {
++            t1 = illuminantKelvin(illuminant1);
++            cm1 = colorMatrix1;
++            fm1 = forwardMatrix1;
++            // The per-unit calibration transforms are left out: on the Redmi 9T, CALIBRATION_TRANSFORM1 (D65) is diag(0.61, 1, 0.62)
++            // while CALIBRATION_TRANSFORM2 is the identity, and applying it made 6500 K far too red; without it, 6500 K and 3000 K
++            // match the camera's own daylight and incandescent presets.
++            cc1 = diagonal(1, 1, 1);
++            Byte illuminant2 = c.get(CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT2);
++            double[] colorMatrix2 = matrix(c.get(CameraCharacteristics.SENSOR_COLOR_TRANSFORM2));
++            double[] forwardMatrix2 = matrix(c.get(CameraCharacteristics.SENSOR_FORWARD_MATRIX2));
++            if (illuminant2 != null && illuminant2 != 0 && colorMatrix2 != null && forwardMatrix2 != null) {
++                t2 = illuminantKelvin(illuminant2);
++                cm2 = colorMatrix2;
++                fm2 = forwardMatrix2;
++                cc2 = cc1;
++            } else {
++                t2 = t1;
++                cm2 = cm1;
++                fm2 = fm1;
++                cc2 = cc1;
++            }
++        } else {
++            t1 = t2 = 0;
++            cm1 = cm2 = cc1 = cc2 = fm1 = fm2 = null;
++        }
++        minKelvin = cct ? Math.max(MIN_KELVIN, kelvinRange[0]) : MIN_KELVIN;
++        maxKelvin = cct ? Math.min(MAX_KELVIN, kelvinRange[1]) : MAX_KELVIN;
++    }
++
++    @TargetApi(36)
++    private static int[] cctRange(CameraCharacteristics c) {
++        if (Build.VERSION.SDK_INT < 36) {
++            return null;
++        }
++        try {
++            int[] modes = c.get(CameraCharacteristics.COLOR_CORRECTION_AVAILABLE_MODES);
++            Range<Integer> range = c.get(CameraCharacteristics.COLOR_CORRECTION_COLOR_TEMPERATURE_RANGE);
++            if (!contains(modes, CaptureRequest.COLOR_CORRECTION_MODE_CCT) || range == null) {
++                return null;
++            }
++            return new int[] {range.getLower(), range.getUpper()};
++        } catch (RuntimeException e) {
++            return null;
++        }
++    }
++
++    boolean hasAwbMode(int mode) {
++        return contains(awbModes, mode);
++    }
++
++    boolean awbLock() {
++        return awbLock;
++    }
++
++    boolean continuousFocus() {
++        return continuousFocus;
++    }
++
++    boolean manualFocus() {
++        return minFocusDiopters > 0;
++    }
++
++    boolean manualWhiteBalanceSupported() {
++        return cct || cm1 != null;
++    }
++
++    /** Lens focus distance in diopters for a position from 0 (infinity) to 100 (closest); quadratic, so that most of the range is
++     * at ordinary distances rather than macro. */
++    float focusDistance(int position) {
++        float f = position / 100f;
++        return minFocusDiopters * f * f;
++    }
++
++    /** Sets a fixed white balance for a colour temperature; false when this camera cannot. */
++    @TargetApi(36)
++    boolean manualWhiteBalance(CaptureRequest.Builder b, int kelvin) {
++        kelvin = Math.max(minKelvin, Math.min(maxKelvin, kelvin));
++        if (cct) {
++            b.set(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_OFF);
++            b.set(CaptureRequest.COLOR_CORRECTION_MODE, CaptureRequest.COLOR_CORRECTION_MODE_CCT);
++            b.set(CaptureRequest.COLOR_CORRECTION_COLOR_TEMPERATURE, kelvin);
++            return true;
++        }
++        if (cm1 == null) {
++            return false;
++        }
++        double[][] wb = whiteBalance(kelvin);
++        double[] gains = wb[0];
++        b.set(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_OFF);
++        b.set(CaptureRequest.COLOR_CORRECTION_MODE, CaptureRequest.COLOR_CORRECTION_MODE_TRANSFORM_MATRIX);
++        b.set(CaptureRequest.COLOR_CORRECTION_GAINS, new RggbChannelVector((float) gains[0], (float) gains[1], (float) gains[1], (float) gains[2]));
++        b.set(CaptureRequest.COLOR_CORRECTION_TRANSFORM, transform(wb[1]));
++        return true;
++    }
++
++    /** {gains (R, G, B), colour matrix (white-balanced camera RGB to linear sRGB, row-major)} for a colour temperature. */
++    double[][] whiteBalance(int kelvin) {
++        double g = weight(kelvin);
++        double[] cm = lerp(cm1, cm2, g);
++        double[] cc = lerp(cc1, cc2, g);
++        double[] fm = lerp(fm1, fm2, g);
++        double[] neutral = mul(mul(cc, cm), whiteXyz(kelvin)); // the camera's response to white under this light
++        double[] gains = {neutral[1] / neutral[0], 1, neutral[1] / neutral[2]};
++        // DNG: XYZ(D50) = FM * diag(1 / referenceNeutral) * CC^-1 * camera; with the gains applied first: camera = raw * gains
++        double[] ccInverse = inverse(cc);
++        double[] referenceNeutral = mul(ccInverse, neutral);
++        double[] m = mul(XYZ_D50_TO_SRGB, mul(fm, mul(diagonal(1 / referenceNeutral[0], 1 / referenceNeutral[1], 1 / referenceNeutral[2]),
++                mul(ccInverse, diagonal(1 / gains[0], 1, 1 / gains[2])))));
++        for (int row = 0; row < 3; row++) { // white stays white
++            double sum = m[3 * row] + m[3 * row + 1] + m[3 * row + 2];
++            for (int col = 0; col < 3; col++) {
++                m[3 * row + col] /= sum;
++            }
++        }
++        return new double[][] {gains, m};
++    }
++
++    /** One line for the client: what the panel can offer for this camera. */
++    String describe() {
++        StringBuilder awb = new StringBuilder();
++        if (hasAwbMode(CaptureRequest.CONTROL_AWB_MODE_AUTO)) {
++            awb.append("auto");
++            if (awbLock) {
++                awb.append(",lock");
++            }
++        }
++        for (int i = 0; i < PRESET_NAMES.length; i++) {
++            if (hasAwbMode(PRESET_MODES[i])) {
++                awb.append(awb.length() > 0 ? "," : "").append(PRESET_NAMES[i]);
++            }
++        }
++        if (manualWhiteBalanceSupported()) {
++            awb.append(awb.length() > 0 ? "," : "").append("manual");
++        }
++        StringBuilder af = new StringBuilder();
++        if (continuousFocus) {
++            af.append("continuous,lock");
++        }
++        if (manualFocus()) {
++            af.append(af.length() > 0 ? "," : "").append("manual");
++        }
++        if (cm1 != null) {
++            double[][] a = whiteBalance(2856);
++            double[][] d = whiteBalance(6500);
++            Ln.d(String.format(Locale.ROOT, "Manual white balance gains: 2856 K R %.3f B %.3f, 6500 K R %.3f B %.3f", a[0][0], a[0][2], d[0][0],
++                    d[0][2]));
++        }
++        return String.format(Locale.ROOT, "awb=%s kelvin=%d-%d af=%s focus=%.2f", awb, minKelvin, maxKelvin, af, minFocusDiopters);
++    }
++
++    // ---- colour math ----
++
++    /** Weight of calibration 1 for a temperature, by inverse temperature as in DNG. */
++    private double weight(int kelvin) {
++        if (t1 == t2) {
++            return 1;
++        }
++        double w = (1.0 / kelvin - 1.0 / t2) / (1.0 / t1 - 1.0 / t2);
++        return Math.max(0, Math.min(1, w));
++    }
++
++    /** XYZ (Y = 1) of a Planckian light, after Kim et al. (2002). */
++    static double[] whiteXyz(int kelvin) {
++        double t = Math.max(1667, Math.min(25000, kelvin));
++        double x = t <= 4000
++                ? -0.2661239e9 / (t * t * t) - 0.2343589e6 / (t * t) + 0.8776956e3 / t + 0.179910
++                : -3.0258469e9 / (t * t * t) + 2.1070379e6 / (t * t) + 0.2226347e3 / t + 0.240390;
++        double y;
++        if (t <= 2222) {
++            y = -1.1063814 * x * x * x - 1.34811020 * x * x + 2.18555832 * x - 0.20219683;
++        } else if (t <= 4000) {
++            y = -0.9549476 * x * x * x - 1.37418593 * x * x + 2.09137015 * x - 0.16748867;
++        } else {
++            y = 3.0817580 * x * x * x - 5.87338670 * x * x + 3.75112997 * x - 0.37001483;
++        }
++        return new double[] {x / y, 1, (1 - x - y) / y};
++    }
++
++    /** Colour temperature of an EXIF light source (as Adobe's DNG SDK). */
++    static double illuminantKelvin(int lightSource) {
++        switch (lightSource) {
++            case CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT1_TUNGSTEN:
++            case CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT1_STANDARD_A:
++                return 2850;
++            case CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT1_ISO_STUDIO_TUNGSTEN:
++                return 3200;
++            case CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT1_WHITE_FLUORESCENT:
++                return 3450;
++            case CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT1_FLUORESCENT:
++            case CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT1_COOL_WHITE_FLUORESCENT:
++                return 4150;
++            case CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT1_STANDARD_B:
++                return 4874;
++            case CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT1_D50:
++            case CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT1_DAY_WHITE_FLUORESCENT:
++                return 5000;
++            case CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT1_D55:
++            case CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT1_DAYLIGHT:
++            case CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT1_FINE_WEATHER:
++            case CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT1_FLASH:
++                return 5500;
++            case CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT1_DAYLIGHT_FLUORESCENT:
++                return 6430;
++            case CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT1_STANDARD_C:
++                return 6774;
++            case CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT1_D75:
++            case CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT1_SHADE:
++                return 7500;
++            default: // D65, cloudy and unknown
++                return 6504;
++        }
++    }
++
++    private static double[] matrix(ColorSpaceTransform t) {
++        if (t == null) {
++            return null;
++        }
++        int[] e = new int[18];
++        t.copyElements(e, 0);
++        double[] m = new double[9];
++        for (int i = 0; i < 9; i++) {
++            if (e[2 * i + 1] == 0) {
++                return null;
++            }
++            m[i] = (double) e[2 * i] / e[2 * i + 1];
++        }
++        return m;
++    }
++
++    private static ColorSpaceTransform transform(double[] m) {
++        int[] e = new int[18];
++        for (int i = 0; i < 9; i++) {
++            e[2 * i] = (int) Math.round(m[i] * 10000);
++            e[2 * i + 1] = 10000;
++        }
++        return new ColorSpaceTransform(e);
++    }
++
++    private static double[] diagonal(double a, double b, double c) {
++        return new double[] {a, 0, 0, 0, b, 0, 0, 0, c};
++    }
++
++    private static double[] lerp(double[] a, double[] b, double w) {
++        double[] r = new double[9];
++        for (int i = 0; i < 9; i++) {
++            r[i] = w * a[i] + (1 - w) * b[i];
++        }
++        return r;
++    }
++
++    /** 3x3 times 3x3, or 3x3 times a vector. */
++    private static double[] mul(double[] a, double[] b) {
++        if (b.length == 3) {
++            return new double[] {
++                    a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
++                    a[3] * b[0] + a[4] * b[1] + a[5] * b[2],
++                    a[6] * b[0] + a[7] * b[1] + a[8] * b[2],
++            };
++        }
++        double[] r = new double[9];
++        for (int row = 0; row < 3; row++) {
++            for (int col = 0; col < 3; col++) {
++                r[3 * row + col] = a[3 * row] * b[col] + a[3 * row + 1] * b[3 + col] + a[3 * row + 2] * b[6 + col];
++            }
++        }
++        return r;
++    }
++
++    private static double[] inverse(double[] m) {
++        double a = m[0], b = m[1], c = m[2], d = m[3], e = m[4], f = m[5], g = m[6], h = m[7], i = m[8];
++        double det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
++        return new double[] {
++                (e * i - f * h) / det, (c * h - b * i) / det, (b * f - c * e) / det,
++                (f * g - d * i) / det, (a * i - c * g) / det, (c * d - a * f) / det,
++                (d * h - e * g) / det, (b * g - a * h) / det, (a * e - b * d) / det,
++        };
++    }
++
++    private static boolean contains(int[] values, int value) {
++        if (values == null) {
++            return false;
++        }
++        for (int v : values) {
++            if (v == value) {
++                return true;
++            }
++        }
++        return false;
++    }
++}
