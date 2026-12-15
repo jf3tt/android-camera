@@ -26,7 +26,8 @@ dotnet test  AndroidCamera.sln -c Release
 dotnet publish src/AndroidCamera.App -c Release -r win-x64 -o artifacts/publish
 ```
 
-`.\scripts\publish.ps1` does the fetch, the publish and a zip in one step. The result is an
+`.\scripts\publish.ps1` does the fetch, the publish and the zip `artifacts\AndroidCamera-<version>-win-x64.zip`
+(third-party licences in `licenses\`) in one step. The result is an
 unpackaged, self-contained x64 folder (.NET and the Windows App SDK runtime included): copy it
 anywhere. Register the camera source once as described below, then run `AndroidCamera.exe`.
 
@@ -35,6 +36,10 @@ anywhere. Register the camera source once as described below, then run `AndroidC
 `.github/workflows/ci.yml` runs on every push and pull request on `windows-latest`:
 fetch scrcpy, restore, build, test and `dotnet publish`; the published folder is uploaded as the
 artifact `AndroidCamera-win-x64-<commit>` (kept 30 days) together with a SHA-256 file.
+
+`.github/workflows/release.yml` runs when a `v*` tag is pushed (or manually for an existing tag): the same
+build and tests on `windows-latest`, then `scripts/publish.ps1 -Version <tag>` and a GitHub Release with
+`AndroidCamera-<version>-win-x64.zip`, its `.sha256` file and the notes from `docs/release-notes/<tag>.md`.
 
 `ffmpeg.exe` is not part of the artifact; see the runtime requirements. The tests that need it
 (real H.264 decoding) skip themselves without it, as the Media Foundation ones do on a machine with no decoder.
