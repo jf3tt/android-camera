@@ -24,6 +24,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          cache: false # the post-step cache save hangs for minutes on the WSL runner
 
       # The Windows files embed scrcpy.zip, so vet for Windows needs it.
       - name: Fetch scrcpy
@@ -62,6 +63,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          cache: false # the post-step cache save hangs for minutes on the WSL runner
 
       - name: Fetch scrcpy
         run: scripts/fetch-scrcpy.sh
