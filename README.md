@@ -235,7 +235,7 @@ Without the variable the app behaves as usual.
 - Phone card: model, Android version, battery and temperature (warning from 42 °C).
 - Camera list read from the phone (`scrcpy --list-camera-sizes`), with a warning
   when the chosen camera does not offer the selected size or frame rate.
-- Controls panel to the right of the preview (the **Controls** button shows or hides it), in four
+- Controls panel to the right of the preview (the **Controls** button shows or hides it), in five
   collapsible sections that follow the path of the picture:
   - *Source*: the device (Android over USB, iPhone over USB or Wi-Fi), the iPhone stream address,
     and the Android phone camera.
@@ -246,7 +246,7 @@ Without the variable the app behaves as usual.
     person mask keeps the subject sharp in the preview and virtual camera. Blur defaults to off and both settings are saved.
 
   *Source* and *Video quality* are set once and start collapsed, with their current values in the
-  header; the other two are adjusted during a call and start open. Everything applies right away
+  header; the remaining sections are adjusted during a call and start open. Everything applies right away
   and is saved. White balance, focus and (with the Media Foundation decoder) the picture change
   without restarting the stream (ffmpeg bakes the picture in at start, so there the stream
   restarts once you stop dragging). The camera, frame rate and bitrate restart the stream; the

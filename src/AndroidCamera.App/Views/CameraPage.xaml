@@ -56,8 +56,8 @@
 
                 <!--
                     Sections follow the path of the picture, as in OBS, Camo and Camera Hub: where it comes from (Source), how it is
-                    sent (Video quality), what the phone camera does (Phone camera), and what the app does to it (Picture). The first
-                    two are set once and restart the stream, so they start collapsed with their values in the header; the last two
+                    sent (Video quality), what the phone camera does (Phone camera), and what the app does to it (Picture and Background). The first
+                    two are set once and restart the stream, so they start collapsed with their values in the header; the remaining sections
                     are adjusted during a call and apply live, so they start open.
                 -->
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
