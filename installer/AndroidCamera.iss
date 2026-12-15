@@ -106,6 +106,13 @@ Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Tasks: desktopicon
 
+[Registry]
+; Collect local crash dumps on native crashes (WER LocalDumps); removed on uninstall.
+Root: HKLM64; Subkey: "Software\Microsoft\Windows\Windows Error Reporting\LocalDumps\{#AppExe}"; Flags: uninsdeletekey
+Root: HKLM64; Subkey: "Software\Microsoft\Windows\Windows Error Reporting\LocalDumps\{#AppExe}"; ValueType: expandsz; ValueName: "DumpFolder"; ValueData: "%LOCALAPPDATA%\AndroidCamera\dumps"
+Root: HKLM64; Subkey: "Software\Microsoft\Windows\Windows Error Reporting\LocalDumps\{#AppExe}"; ValueType: dword; ValueName: "DumpType"; ValueData: "2"
+Root: HKLM64; Subkey: "Software\Microsoft\Windows\Windows Error Reporting\LocalDumps\{#AppExe}"; ValueType: dword; ValueName: "DumpCount"; ValueData: "3"
+
 [Run]
 ; The same entry the app's "Start with Windows" setting writes (AutostartRegistration): HKCU of the user who ran Setup.
 Filename: "{sys}\reg.exe"; Parameters: "add ""HKCU\Software\Microsoft\Windows\CurrentVersion\Run"" /v ""{#AppName}"" /t REG_SZ /d ""\""{app}\{#AppExe}\"" --tray"" /f"; Flags: runhidden runasoriginaluser; Tasks: autostart

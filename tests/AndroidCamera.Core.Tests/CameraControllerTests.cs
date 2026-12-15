@@ -353,6 +353,76 @@ public class CameraControllerTests
         Assert.Equal(Messages.ErrorPrefix + Messages.CameraBusy, cam.Status.Text);
     }
 
+    [Fact]
+    public async Task BlurFailureSwitchesBlurOffRaisesNoticeAndKeepsStreaming()
+    {
+        var notices = new List<string>();
+        await using var rig = new CameraRig(
+            Preferences.Defaults with { BackgroundBlur = true },
+            null,
+            () => throw new InvalidOperationException("ONNX session failed"),
+            CameraRig.StreamFor(-1, null));
+        rig.Camera.BlurFailed += notices.Add;
+
+        rig.Camera.RequestStart();
+        await rig.WaitStateAsync(StreamState.Streaming);
+        await rig.WaitForAsync(() => !rig.Camera.Current.BackgroundBlur && notices.Count == 1, "blur turned off after error");
+
+        var framesAfter = rig.Sink.Frames;
+        await rig.WaitForAsync(() => rig.Sink.Frames > framesAfter + 3, "stream continues after blur error");
+        Assert.Equal(StreamState.Streaming, rig.Camera.Status.State);
+        Assert.Equal(1, rig.Calls);
+        Assert.Equal(1, rig.Sink.Opens);
+        Assert.Contains("ONNX session failed", notices[0]);
+    }
+
+    [Fact]
+    public async Task MovingStreamHandlesBlurTogglesAndRestartsCleanly()
+    {
+        int segmentCalls = 0;
+        int segmentDisposes = 0;
+        SourceStep moving = async (output, ct) =>
+        {
+            var frame = new byte[output.Size.FrameBytes];
+            for (int t = 0; !ct.IsCancellationRequested; t++)
+            {
+                Array.Fill(frame, (byte)(t % 251));
+                output.Deliver(frame);
+                await Task.Delay(2, ct);
+            }
+        };
+
+        await using var rig = new CameraRig(
+            Preferences.Defaults with { BackgroundBlur = true, BlurStrength = 60 },
+            null,
+            () => new CountingSegmenter(() => Interlocked.Increment(ref segmentCalls), () => Interlocked.Increment(ref segmentDisposes)),
+            moving);
+
+        rig.Camera.RequestStart();
+        await rig.WaitStateAsync(StreamState.Streaming);
+        await rig.WaitForAsync(() => Volatile.Read(ref segmentCalls) >= 1, "initial segmentation");
+
+        await rig.Camera.UpdateAsync(p => p with { BlurStrength = 90 });
+        await rig.Camera.UpdateAsync(p => p with { BackgroundBlur = false });
+        await rig.Camera.UpdateAsync(p => p with { BackgroundBlur = true, Lens = "front" });
+        await rig.WaitForAsync(() => rig.Calls >= 2 && Volatile.Read(ref segmentDisposes) >= 1, "restarted and disposed prior segmenter");
+        await rig.WaitForAsync(() => rig.Sink.Frames > 10, "frames delivered after restart");
+
+        rig.Camera.RequestStop();
+        await rig.WaitStateAsync(StreamState.Stopped);
+        await rig.WaitForAsync(() => !rig.Camera.Live, "stopped");
+    }
+
+    private sealed class CountingSegmenter(Action onPredict, Action onDispose) : Video.IPersonSegmenter
+    {
+        public void Predict(float[] rgb, float[] foreground)
+        {
+            onPredict();
+            Array.Fill(foreground, 0.5f);
+        }
+        public void Dispose() => onDispose();
+    }
+
     private sealed class BusySinkFactory : AndroidCamera.Core.Abstractions.IFrameSinkFactory
     {
         public AndroidCamera.Core.Abstractions.IFrameSink Open(FrameSize size) => throw CameraException.Of(CameraError.CameraBusy);

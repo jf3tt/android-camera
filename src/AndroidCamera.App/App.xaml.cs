@@ -27,7 +27,17 @@ public partial class App : Microsoft.UI.Xaml.Application
         InitializeComponent();
         UnhandledException += (_, e) =>
         {
-            Log.Error(e.Exception, "Unhandled UI exception");
+            if (e.Exception is { } ex)
+            {
+                if (string.IsNullOrEmpty(ex.StackTrace))
+                    Log.Fatal(ex, "Unhandled UI exception: {Message}{NewLine}{StackTrace}", e.Message, Environment.NewLine, Environment.StackTrace);
+                else
+                    Log.Fatal(ex, "Unhandled UI exception: {Message}", e.Message);
+            }
+            else
+            {
+                Log.Fatal("Unhandled UI exception: {Message}{NewLine}{StackTrace}", e.Message, Environment.NewLine, Environment.StackTrace);
+            }
             e.Handled = true;
         };
     }
@@ -86,7 +96,7 @@ public partial class App : Microsoft.UI.Xaml.Application
             prefs = prefs with { Autostart = sp.GetRequiredService<AutostartRegistration>().IsEnabled() }; // the registry is the source of truth
             return new CameraController(sp.GetRequiredService<IFrameSource>(), sp.GetRequiredService<IFrameSinkFactory>(),
                 sp.GetRequiredService<IPreferencesPersistence>(), sp.GetRequiredService<CameraTiming>(), prefs, sp.GetRequiredService<ILogger<CameraController>>(),
-                () => new SelfieSegmenter());
+                () => new SelfieSegmenter(sp.GetRequiredService<ILogger<SelfieSegmenter>>()));
         });
         services.AddSingleton(sp =>
         {
