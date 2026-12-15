@@ -87,3 +87,37 @@ jobs:
           path: dist/
           if-no-files-found: error
           retention-days: 30
+
+  release:
+    name: Publish GitHub release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          cat > notes.md <<'NOTES'
+          Windows x64 build of the Go version (virtual camera "Android USB Camera").
+
+          Before you run it:
+          - `ffmpeg.exe` is not included. Put it next to `AndroidCamera.exe`, add it to `PATH` or set `ANDROIDCAMERA_FFMPEG`.
+          - Android: enable USB debugging. adb and scrcpy are embedded.
+          - Needs the Microsoft Edge WebView2 Runtime (part of Windows 11).
+          - Only 64-bit applications see the camera.
+
+          Verify the download with `AndroidCamera.exe.sha256`. See `README.md` for details.
+          NOTES
+          sed -i 's/^          //' notes.md
+          gh release create "$TAG" dist/AndroidCamera.exe dist/AndroidCamera.exe.sha256 dist/README.md \
+            --repo "$REPO" --title "$TAG" --notes-file notes.md --prerelease --verify-tag
