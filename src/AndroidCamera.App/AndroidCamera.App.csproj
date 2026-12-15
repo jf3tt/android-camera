@@ -46,6 +46,8 @@
     <Content Include="..\AndroidCamera.VirtualCamera\LICENSE-Microsoft.txt" Link="LICENSE-CameraSource.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\third_party\selfie-segmentation\landscape.onnx" Link="Models\landscape.onnx" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\..\third_party\selfie-segmentation\LICENSE.txt" Link="licenses\selfie-segmentation\LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\third_party\face-detection\version-RFB-320.onnx" Link="Models\face-detection-rfb-320.onnx" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\third_party\face-detection\LICENSE.txt" Link="licenses\face-detection\LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="$(PkgMicrosoft_ML_OnnxRuntime_Managed)\LICENSE.txt;$(PkgMicrosoft_ML_OnnxRuntime_Managed)\ThirdPartyNotices.txt"
              Link="licenses\onnxruntime\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Assets\AppIcon.ico" CopyToOutputDirectory="PreserveNewest" />

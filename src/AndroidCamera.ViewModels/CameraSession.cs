@@ -13,7 +13,7 @@ public interface IUiDispatcher
 /// The application's single camera: the controller, the phone monitor and the
 /// monitor feed, with updates delivered on the UI thread. View models talk only to this.
 /// </summary>
-public sealed class CameraSession : IAsyncDisposable
+public sealed partial class CameraSession : IAsyncDisposable
 {
     private readonly CameraController _camera;
     private readonly PhoneMonitor _phone;

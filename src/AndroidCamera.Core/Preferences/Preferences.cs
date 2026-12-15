@@ -84,6 +84,14 @@ public sealed record Preferences
     public bool Mirror { get; init; }
     public bool BackgroundBlur { get; init; }
     public int BlurStrength { get; init; } = 50;
+    /// <summary>Auto framing: crop and zoom so the people in view stay centred (applied by this app, see <see cref="Video.AutoFraming"/>).</summary>
+    public bool AutoFraming { get; init; }
+    /// <summary>How closely auto framing frames people: 0 loosely, 100 as close as the minimum margin allows.</summary>
+    public int FramingTightness { get; init; } = 50;
+    /// <summary>How fast the auto framing crop follows: 0 slowest and smoothest, 100 fastest.</summary>
+    public int FramingSpeed { get; init; } = 50;
+    /// <summary>The largest magnification auto framing adds on top of <see cref="Zoom"/>, in percent.</summary>
+    public int FramingMaxZoom { get; init; } = 200;
     /// <summary>One of <see cref="WhiteBalanceChoice"/>; Android only.</summary>
     public string WhiteBalance { get; init; } = WhiteBalanceChoice.Auto;
     /// <summary>Colour temperature for <see cref="WhiteBalanceChoice.Manual"/>, in kelvin.</summary>
@@ -106,7 +114,18 @@ public sealed record Preferences
 
     /// <summary>Drops the fields that do not affect a running stream, so changing them does not restart it.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public Preferences StreamPart => this with { Reconnect = false, CloseToTray = false, Autostart = false };
+    public Preferences StreamPart => (this with { Reconnect = false, CloseToTray = false, Autostart = false }).WithAutoFraming(Defaults);
+
+    /// <summary>
+    /// These preferences with auto framing taken from <paramref name="source"/>. Auto framing is applied to the decoded frames
+    /// as they are delivered, so like the app-only settings it is not part of <see cref="StreamPart"/> and never restarts the stream.
+    /// </summary>
+    public Preferences WithAutoFraming(Preferences source) =>
+        this with
+        {
+            AutoFraming = source.AutoFraming, FramingTightness = source.FramingTightness,
+            FramingSpeed = source.FramingSpeed, FramingMaxZoom = source.FramingMaxZoom,
+        };
 
     /// <summary>These preferences with the picture adjustments (zoom, mirror, brightness, contrast, saturation) taken from <paramref name="source"/>.</summary>
     public Preferences WithPicture(Preferences source) =>
@@ -185,8 +204,12 @@ public sealed record Preferences
                (FPS is "15" or "24" or "30") &&
                Between(Rate, 2, 16) && Between(Zoom, 100, 300) && Between(Light, -50, 50) &&
                Between(Contrast, 50, 150) && Between(Color, 0, 200) && Between(BlurStrength, 1, 100) &&
+               Between(FramingTightness, 0, 100) && Between(FramingSpeed, 0, 100) && Between(FramingMaxZoom, MinFramingMaxZoom, MaxFramingMaxZoom) &&
                Between(WhiteBalanceKelvin, WhiteBalanceChoice.MinKelvin, WhiteBalanceChoice.MaxKelvin) && Between(FocusPosition, 0, 100);
     }
+
+    /// <summary>The range of <see cref="FramingMaxZoom"/>, in percent.</summary>
+    public const int MinFramingMaxZoom = 120, MaxFramingMaxZoom = 300;
 
     private static bool Between(int v, int lo, int hi) => v >= lo && v <= hi;
 

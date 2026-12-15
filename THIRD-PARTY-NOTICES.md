@@ -16,6 +16,8 @@ components below; each keeps its own licence.
 
 The [MediaPipe landscape selfie segmentation model](https://huggingface.co/onnx-community/mediapipe_selfie_segmentation_landscape/blob/c648b10/onnx/model.onnx) by Google, converted to ONNX by the ONNX Community, supplies the offline person mask. The bundled file is unmodified (SHA256 `7a0adcfdb1715d3b0ff0f61486d8a181c33f4a208343a5abfccbc6540e872d24`). It is distributed under the [Apache License 2.0](third_party/selfie-segmentation/LICENSE.txt).
 
+The [Ultra-Light-Fast-Generic-Face-Detector-1MB](https://github.com/Linzaer/Ultra-Light-Fast-Generic-Face-Detector-1MB/blob/dffdddda9794a50607cba8f318507a28c1c27cab/models/onnx/version-RFB-320.onnx) RFB-320 model by Linzaer finds faces for auto framing, offline. The bundled file (`Models/face-detection-rfb-320.onnx`) is the unmodified `version-RFB-320.onnx` (SHA256 `34cd7e60aeff28744c657de7a3dc64e872d506741de66987f3426f2b79f88017`). It is distributed under the [MIT License](third_party/face-detection/LICENSE.txt) (`licenses/face-detection/LICENSE.txt` in the release).
+
 ## NuGet packages (included in the self-contained build)
 
 | Package | Licence |

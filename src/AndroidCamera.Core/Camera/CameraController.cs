@@ -33,7 +33,7 @@ public sealed record CameraTiming
 /// at a time on a worker, so callers never wait for the phone. Everything read
 /// by other threads is a volatile or interlocked field.
 /// </summary>
-public sealed class CameraController : IAsyncDisposable
+public sealed partial class CameraController : IAsyncDisposable
 {
     private readonly IFrameSource _source;
     private readonly IFrameSinkFactory _sinks;
@@ -432,6 +432,7 @@ public sealed class CameraController : IAsyncDisposable
             {
                 Interlocked.CompareExchange(ref _output, null, output);
                 await output.ReleaseBlurAsync().ConfigureAwait(false);
+                output.ReleaseFraming();
             }
             await srcCts.CancelAsync().ConfigureAwait(false);
             if (idleWatcher is not null) await idleWatcher.ConfigureAwait(false);
@@ -487,7 +488,7 @@ public sealed class CameraController : IAsyncDisposable
 }
 
 /// <summary>Where a source delivers decoded frames.</summary>
-public sealed class FrameOutput
+public sealed partial class FrameOutput
 {
     private readonly CameraController _camera;
     private readonly IFrameSink _sink;
@@ -542,6 +543,7 @@ public sealed class FrameOutput
     public void Deliver(ReadOnlySpan<byte> frame)
     {
         var settings = Settings;
+        frame = Frame(frame, settings); // Crop first so blur sees the picture sent to the sink.
         if (!settings.BackgroundBlur) _blurInitFailed = false;
         if (_blur == null && !_blurInitFailed && settings.BackgroundBlur && _camera.CreateSegmenter is { } create)
         {

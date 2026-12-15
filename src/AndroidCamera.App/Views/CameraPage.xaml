@@ -56,7 +56,7 @@
 
                 <!--
                     Sections follow the path of the picture, as in OBS, Camo and Camera Hub: where it comes from (Source), how it is
-                    sent (Video quality), what the phone camera does (Phone camera), and what the app does to it (Picture and Background). The first
+                    sent (Video quality), what the phone camera does (Phone camera), and what the app does to it (Picture, Auto framing and Background). The first
                     two are set once and restart the stream, so they start collapsed with their values in the header; the remaining sections
                     are adjusted during a call and apply live, so they start open.
                 -->
@@ -316,6 +316,18 @@
                                 <Slider Minimum="0" Maximum="200" StepFrequency="1" SmallChange="1" LargeChange="10"
                                         Value="{x:Bind Picture.Color, Mode=TwoWay}" AutomationProperties.Name="Saturation" />
                             </StackPanel>
+                        </Expander>
+
+                        <!-- Auto framing: crops after the picture adjustments and before the background blur -->
+                        <Expander x:Name="AutoFramingSection" Style="{StaticResource PanelSectionStyle}" IsExpanded="True" AutomationProperties.Name="Auto framing">
+                            <Expander.Header>
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                    <FontIcon Glyph="&#xE77B;" FontSize="16" />
+                                    <TextBlock Grid.Column="1" Text="Auto framing" Style="{StaticResource BodyStrongTextBlockStyle}"
+                                               VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level2" />
+                                </Grid>
+                            </Expander.Header>
+                            <local:AutoFramingSection />
                         </Expander>
 
                         <Expander x:Name="BackgroundSection" Style="{StaticResource PanelSectionStyle}" IsExpanded="True" AutomationProperties.Name="Background">
