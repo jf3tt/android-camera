@@ -21,16 +21,16 @@ public class MediaFoundationTests
     }
 
     /// <summary>Access units (Annex B) of a 1280x720 30 fps clip: baseline, no B-frames, an access unit delimiter before each picture.</summary>
-    private static async Task<List<byte[]>?> MakeClipAsync(int seconds = 2)
+    private static async Task<List<byte[]>?> MakeClipAsync(int seconds = 2, string size = "1280x720")
     {
         var ffmpeg = FindFFmpeg();
         if (ffmpeg is null) return null;
         var file = Path.Combine(Path.GetTempPath(), "ac-mf-" + Guid.NewGuid().ToString("N")[..8] + ".h264");
         try
         {
-            var r = await ProcessRunner.RunAsync(ffmpeg, ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=1280x720:rate=30", "-t", seconds.ToString(),
+            var r = await ProcessRunner.RunAsync(ffmpeg, ["-v", "error", "-y", "-f", "lavfi", "-i", $"testsrc=size={size}:rate=30", "-t", seconds.ToString(),
                 "-c:v", "libx264", "-profile:v", "baseline", "-bf", "0", "-g", "30", "-x264-params", "aud=1", "-pix_fmt", "yuv420p", "-f", "h264", file], CancellationToken.None);
-            if (r.ExitCode != 0) return null;
+            Assert.Equal(0, r.ExitCode);
             var data = File.ReadAllBytes(file);
             var units = new List<byte[]>();
             var nals = H264.SplitNals(data);
@@ -130,6 +130,37 @@ public class MediaFoundationTests
 
     private static double Mean(byte[] frame) => frame.Average(b => (double)b);
 
+    private sealed class MediaFoundationFactAttribute : FactAttribute
+    {
+        public MediaFoundationFactAttribute()
+        {
+            if (!new MediaFoundationDecoder(NullLogger<MediaFoundationDecoder>.Instance).IsSupported)
+                Skip = "The Media Foundation H.264 decoder is unavailable.";
+        }
+    }
+
+    [MediaFoundationFact]
+    public void SoftwareMftDecodesAnnexBWithoutAnExternalExecutable()
+    {
+        // One 64x48 solid-red IDR picture encoded with libx264 baseline, including its SPS and PPS.
+        byte[] picture = Convert.FromHexString(
+            "000000010910000000016742C00AD9047B0110000003001000000303C0F1226480" +
+            "0000000168CB83CB200000016588840BF118A00024731C0004436380009AD49C9C9D75D75D75D75E");
+        var size = new FrameSize(64, 48);
+        using var session = DecoderSession.Create(64, 48, size, NullLogger.Instance, hardware: false);
+        var frame = new byte[size.FrameBytes];
+        int count = 0;
+        for (int i = 0; i < 10; i++)
+            session.Decode(picture, i * 33_333L, PictureSettings.From(Preferences.Defaults), frame, false, bgr =>
+            {
+                Assert.InRange(bgr[0], 0, 30);
+                Assert.InRange(bgr[1], 0, 30);
+                Assert.InRange(bgr[2], 220, 255);
+                count++;
+            });
+        Assert.True(count >= 8, $"Decoded {count} pictures.");
+    }
+
     [Fact]
     public async Task DecodesARealClipThroughTheWholePipeline()
     {
@@ -163,10 +194,8 @@ public class MediaFoundationTests
         var size = new FrameSize(1280, 720);
         var settings = PictureSettings.From(Preferences.Defaults);
 
-        List<byte[]> Decode(bool hardware, out string mode)
+        List<byte[]> Decode(DecoderSession session)
         {
-            using var session = DecoderSession.Create(1280, 720, size, NullLogger.Instance, hardware);
-            mode = session.Description;
             var frames = new List<byte[]>();
             var buffer = new byte[size.FrameBytes];
             var first = true;
@@ -179,12 +208,13 @@ public class MediaFoundationTests
             return frames;
         }
 
-        var soft = Decode(false, out var softMode);
-        Assert.Equal("software", softMode);
+        using var cpuSession = DecoderSession.Create(1280, 720, size, NullLogger.Instance, hardware: false);
+        var soft = Decode(cpuSession);
+        Assert.Equal("software", cpuSession.Description);
         Assert.True(soft.Count >= 25, $"software frames: {soft.Count}");
-        List<byte[]> hard;
-        try { hard = Decode(true, out var hardMode); Assert.StartsWith("DXVA D3D11", hardMode); }
-        catch (Exception) { return; } // no usable GPU here
+        using var preferred = DecoderSession.Create(1280, 720, size, NullLogger.Instance);
+        if (!preferred.Hardware) return;
+        var hard = Decode(preferred);
         Assert.Equal(soft.Count, hard.Count);
         var i10 = 10;
         long diff = 0;
@@ -200,15 +230,12 @@ public class MediaFoundationTests
         if (!decoder.IsSupported) return;
         var units = await MakeClipAsync(1);
         if (units is null) return;
-        // The same clip twice, with a session packet in between announcing a different size: the decoder restarts and goes on.
+        var portrait = await MakeClipAsync(1, "720x1280");
+        Assert.NotNull(portrait);
         var one = ScrcpyStream(units, 1280, 720);
-        var second = ScrcpyStream(units, 1280, 720).Skip(2).ToList(); // without the codec id and the first session packet
-        var sessionPacket = new byte[12];
-        BinaryPrimitives.WriteUInt32BigEndian(sessionPacket, 0x80000000);
-        BinaryPrimitives.WriteUInt32BigEndian(sessionPacket.AsSpan(4), 720);
-        BinaryPrimitives.WriteUInt32BigEndian(sessionPacket.AsSpan(8), 1280);
+        var second = ScrcpyStream(portrait, 720, 1280).Skip(1); // codec id occurs once per connection
         var sink = new RecordingSink();
-        await using var camera = new CameraController(new DecodingSource(decoder, new PacedStream([.. one, sessionPacket, .. second])), sink, new NoPersistence(),
+        await using var camera = new CameraController(new DecodingSource(decoder, new PacedStream([.. one, .. second])), sink, new NoPersistence(),
             CameraTiming.Default, Preferences.Defaults with { Reconnect = false }, NullLogger<CameraController>.Instance);
         camera.RequestStart();
         var deadline = DateTime.UtcNow.AddSeconds(30);
