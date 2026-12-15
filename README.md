@@ -36,8 +36,9 @@ The wizard follows the light or dark theme.
 
 - Options: a desktop shortcut and "Start with Windows" (both off by default; the Start menu shortcut is
   always created). The app starts when Setup finishes.
-- Updating: run the newer Setup over the installed version. It closes the running app, replaces the files and
-  registers the new camera source; your settings stay.
+- Updating: the app offers new versions itself (see [Updates](#updates)), or run the newer Setup over the
+  installed version. Either way it closes the running app, replaces the files and registers the new camera
+  source; your settings stay.
 - Removing: *Settings → Apps → Installed apps → Android USB Camera → Uninstall*. It removes the camera
   registration, the files, shortcuts and the autostart entry. A checkbox (off by default) also deletes your
   settings in `%APPDATA%\AndroidCamera`.
@@ -47,6 +48,52 @@ The wizard follows the light or dark theme.
 
 The zip in the same release is the portable alternative: unpack it and register the camera by hand as described
 in [Windows 11 camera setup](#windows-11-camera-setup).
+
+## Updates
+
+The app checks the [latest release](https://github.com/jf3tt/android-camera/releases/latest) about 20 seconds after
+it starts and then once a day (GitHub's public API, no account or token). When a newer version exists, a banner on
+the main window offers **Update now**, **Later** (until the next start) and **Skip this version** (newer versions are
+offered again). *Settings → Updates* shows the installed version with its release notes and has **Check now**,
+**Check for updates automatically** (on by default) and **Install updates automatically when idle** (off by default).
+
+**Update now** downloads `AndroidCamera-<version>-win-x64-setup.exe` and its `.sha256` file from the release,
+then runs Setup with a progress window only. Windows asks for administrator rights (UAC), Setup closes the app,
+installs, and starts the new version, which shows "Updated to <version>". If an application (Meet, Teams, the
+Camera app…) is using the camera, the banner first warns that its video stops for a few seconds; automatic
+installs wait until no application uses the camera. A declined UAC prompt changes nothing (and turns
+automatic installs off, so the prompt does not come back every few minutes).
+
+Safety checks:
+- Only HTTPS, only `api.github.com` for the release information and only this repository's release download
+  URLs (`github.com/jf3tt/android-camera/releases/download/<tag>/…`); redirects are followed only to GitHub's
+  asset hosts (`release-assets.githubusercontent.com`, `objects.githubusercontent.com`), each hop checked.
+- Drafts and releases marked as pre-releases are ignored; a version number such as `1.2.0-rc.1` is offered only to
+  builds that are pre-releases themselves.
+- The installer is downloaded into a new folder with a random name under `%TEMP%`, its size must match the
+  release, and its SHA-256 must match the `.sha256` file. On any mismatch the file is deleted and nothing runs.
+  Before starting it, the app opens the file without write sharing and hashes it again, so it cannot be swapped.
+  The folder is deleted when Setup fails and at the next start after an update.
+- Requests are not authenticated, so GitHub allows 60 an hour per address: the ETag of the last answer is sent
+  back (a "not modified" answer does not count), a rate-limit answer postpones checks until GitHub's reset time,
+  and being offline or an error is only logged (a manual **Check now** says what happened).
+- Setup is not code-signed yet, so the UAC prompt shows "Unknown publisher" and the `.sha256` file (published next
+  to the installer in the same release) is the only integrity check: it protects against corrupted or altered
+  downloads and other hosts, not against a compromised GitHub account or release. Signing is prepared:
+  `scripts\build-installer.ps1 -SignToolCommand '<signtool sign ...> $f'` signs Setup and the uninstaller; once
+  releases are signed, the updater can also require a valid signature with the expected publisher
+  (`WinVerifyTrust`) before it runs Setup.
+
+Settings and state (skipped version, time of the last check, ETag) are in `%APPDATA%\AndroidCamera\update.json`.
+The in-app update runs Setup with `/SILENT` (`/VERYSILENT` for automatic installs)
+`/SUPPRESSMSGBOXES /NORESTART /NOCANCEL /UPDATERESTART[=tray]`. Before replacing files, Setup sets the named event
+`Local\AndroidUsbCameraQuitForSetup`, so the app stops the stream and exits cleanly; this installer does not use
+Restart Manager, so `/CLOSEAPPLICATIONS` and `/RESTARTAPPLICATIONS` have no effect.
+
+Testing the updater: with `ANDROIDCAMERA_UPDATE_TEST_SERVER=http://127.0.0.1:<port>` the app reads
+`/repos/jf3tt/android-camera/releases/latest` and the downloads from a local server instead of GitHub. Only loopback
+addresses are accepted (any other value is ignored and logged), downloads and redirects must stay on that server,
+and the settings page shows "(update test server)" next to the version. Without the variable nothing changes.
 
 ## Build (.NET 9 SDK, Windows x64)
 

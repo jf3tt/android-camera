@@ -5,6 +5,10 @@
 ;   /DOutputDir=<folder>      where AndroidCamera-<version>-win-x64-setup.exe goes
 ;   /DSign + /Ssigntool=...   optional: sign Setup.exe and the uninstaller with signtool
 ;
+; In-app updates run this Setup with: /SILENT or /VERYSILENT, /SUPPRESSMSGBOXES /NORESTART /NOCANCEL, and /UPDATERESTART
+; (or /UPDATERESTART=tray), which starts the updated app again as the original user. Restart Manager stays off
+; (/CLOSEAPPLICATIONS does nothing here): PrepareToInstall asks the app to quit through a named event, then stops what is left.
+;
 ; The camera source is registered by the app's own scripts\install-virtual-camera.ps1 (installed next to
 ; AndroidCamera.exe): it copies AndroidCameraSource.dll to {app}\MediaSource under a per-build name and
 ; registers CLSID {CE5284AF-13F1-45AC-B1BD-57883B5CED8A} in HKLM; "-Uninstall" removes both.
@@ -113,8 +117,19 @@ const
   SoftcamClsid = '{0BAF4DC7-17D2-4CF1-9571-358EB472BC9E}';
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
 
+  { Set by the running app's UpdateQuitSignal (Local\ = this Windows session); EVENT_MODIFY_STATE. }
+  QuitEventName = 'Local\AndroidUsbCameraQuitForSetup';
+  EVENT_MODIFY_STATE = $0002;
+
 var
   PurgeUserData: Boolean;
+
+function OpenEvent(DesiredAccess: DWORD; InheritHandle: BOOL; Name: String): THandle;
+  external 'OpenEventW@kernel32.dll stdcall';
+function SetEvent(Event: THandle): BOOL;
+  external 'SetEvent@kernel32.dll stdcall';
+function CloseHandle(Handle: THandle): BOOL;
+  external 'CloseHandle@kernel32.dll stdcall';
 
 function PowerShellExe: String;
 begin
@@ -149,10 +164,64 @@ begin
                 ExpandConstant('{localappdata}\AndroidCamera\') + ''', ''OrdinalIgnoreCase'') } | Stop-Process -Force; exit 0"');
 end;
 
+{ Asks a running app to stop its stream and exit (UpdateQuitSignal), and waits up to 15 seconds for it. }
+procedure AskAppToQuit;
+var
+  Event: THandle;
+begin
+  Event := OpenEvent(EVENT_MODIFY_STATE, False, QuitEventName);
+  if Event = 0 then Exit;
+  Log('Asking the running app to quit');
+  SetEvent(Event);
+  CloseHandle(Event);
+  RunPowerShell('-Command "Get-Process AndroidCamera -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith(''' +
+                ExpandConstant('{app}') + ''', ''OrdinalIgnoreCase'') } | ForEach-Object { $_.WaitForExit(15000) | Out-Null }; exit 0"');
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
+  AskAppToQuit;
   StopApp(True);
+end;
+
+{ /UPDATERESTART or /UPDATERESTART=tray, only in silent mode (the in-app updater). }
+function UpdateRestartValue(var Value: String): Boolean;
+var
+  I: Integer;
+  P: String;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+  begin
+    P := ParamStr(I);
+    if CompareText(P, '/UPDATERESTART') = 0 then
+    begin
+      Value := '';
+      Result := True;
+    end
+    else if CompareText(Copy(P, 1, 15), '/UPDATERESTART=') = 0 then
+    begin
+      Value := Lowercase(Copy(P, 16, MaxInt));
+      Result := True;
+    end;
+  end;
+end;
+
+function UpdateRestartRequested: Boolean;
+var
+  Value: String;
+begin
+  Result := WizardSilent and UpdateRestartValue(Value);
+end;
+
+function UpdateRestartParams(Param: String): String;
+var
+  Value: String;
+begin
+  Result := '';
+  if UpdateRestartValue(Value) and (Value = 'tray') then
+    Result := '--tray';
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -167,6 +236,13 @@ begin
       SuppressibleMsgBox(FmtMessage(CustomMessage('RegisterFailed'), [IntToStr(Code)]), mbError, MB_OK, IDOK)
     else if not RegKeyExists(HKLM64, SourceClsidKey + '\InprocServer32') then
       SuppressibleMsgBox(FmtMessage(CustomMessage('RegisterFailed'), ['-']), mbError, MB_OK, IDOK);
+    { In-app update: start the new version again once the camera is registered, as the non-elevated user who started Setup. }
+    if UpdateRestartRequested then
+    begin
+      Log('Starting the updated app');
+      if not ExecAsOriginalUser(ExpandConstant('{app}\{#AppExe}'), UpdateRestartParams(''), ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, Code) then
+        Log('The updated app could not be started: ' + SysErrorMessage(Code));
+    end;
   end;
 end;
 
