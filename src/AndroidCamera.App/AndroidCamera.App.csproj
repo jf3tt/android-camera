@@ -24,7 +24,7 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.ML.OnnxRuntime.Managed" Version="1.23.2" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime.Managed" Version="1.23.2" GeneratePathProperty="true" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260921001" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
     <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.3.261208" />
@@ -45,7 +45,9 @@
     <Content Include="..\..\scripts\install-virtual-camera.ps1" Link="install-virtual-camera.ps1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\AndroidCamera.VirtualCamera\LICENSE-Microsoft.txt" Link="LICENSE-CameraSource.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\third_party\selfie-segmentation\landscape.onnx" Link="Models\landscape.onnx" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="..\..\third_party\selfie-segmentation\*.txt" Link="licenses\selfie-segmentation\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\third_party\selfie-segmentation\LICENSE.txt" Link="licenses\selfie-segmentation\LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(PkgMicrosoft_ML_OnnxRuntime_Managed)\LICENSE.txt;$(PkgMicrosoft_ML_OnnxRuntime_Managed)\ThirdPartyNotices.txt"
+             Link="licenses\onnxruntime\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Assets\AppIcon.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Target Name="BuildCameraSource" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">

@@ -44,6 +44,7 @@ internal sealed class BackgroundBlur(FrameSize size, Func<IPersonSegmenter> crea
                 (_front, _back) = (_back, _front);
                 _hasMask = true;
             }
+            if (!success) _hasMask = false;
             _failed = !success && !_discardPending;
             _discardPending = false;
             _pending = null;

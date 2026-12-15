@@ -242,6 +242,8 @@ Without the variable the app behaves as usual.
   - *Video quality*: resolution, frame rate and bitrate (Android).
   - *Phone camera* (Android): white balance and focus.
   - *Picture*: digital zoom, mirror, brightness, contrast and saturation.
+  - *Background*: turn on **Blur background** and adjust **Blur strength** while streaming. An offline
+    person mask keeps the subject sharp in the preview and virtual camera. Blur defaults to off and both settings are saved.
 
   *Source* and *Video quality* are set once and start collapsed, with their current values in the
   header; the other two are adjusted during a call and start open. Everything applies right away
@@ -252,7 +254,7 @@ Without the variable the app behaves as usual.
   Camera app) shows the last picture for a moment and then the new stream, and the panel shows
   "Restarting the stream" meanwhile. A new resolution or another kind of device needs a new
   virtual camera, which such an application would not pick up, so those two are locked while an
-  application uses the camera. **Reset picture** returns the last two sections to their defaults.
+  application uses the camera. **Reset picture** restores Phone camera, Picture and Background to their defaults.
   In a window narrower than 880 px the panel opens over the preview instead of beside it.
 - Settings (the gear) hold how the stream behaves and the app: decoder, reconnect, pause when
   unused, tray and autostart. They apply immediately (after a short pause while you keep editing).

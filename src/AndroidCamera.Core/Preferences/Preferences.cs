@@ -120,7 +120,7 @@ public sealed record Preferences
             Focus = source.Focus, FocusPosition = source.FocusPosition,
         };
 
-    /// <summary>Everything the panel next to the preview edits: picture adjustments and the camera's white balance and focus.</summary>
+    /// <summary>Copies picture adjustments, background blur, white balance and focus.</summary>
     public Preferences WithPanel(Preferences source) => WithPicture(source).WithCameraControls(source) with
     {
         BackgroundBlur = source.BackgroundBlur, BlurStrength = source.BlurStrength,

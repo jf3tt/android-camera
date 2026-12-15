@@ -22,7 +22,7 @@ The [MediaPipe landscape selfie segmentation model](https://huggingface.co/onnx-
 |---|---|
 | CommunityToolkit.Mvvm, CommunityToolkit.WinUI.Controls.SettingsControls | MIT |
 | H.NotifyIcon.WinUI | MIT |
-| Microsoft.ML.OnnxRuntime.Managed and ONNX Runtime from the Windows App SDK | [MIT](third_party/selfie-segmentation/onnxruntime-LICENSE.txt) |
+| Microsoft.ML.OnnxRuntime.Managed and ONNX Runtime from the Windows App SDK | [MIT](https://github.com/microsoft/onnxruntime/blob/v1.23.2/LICENSE), notices shipped in `licenses/onnxruntime` |
 | Vortice.Direct3D11, Vortice.MediaFoundation | MIT |
 | Serilog.Extensions.Logging, Serilog.Sinks.File | Apache License 2.0 |
 | Microsoft.Extensions.DependencyInjection, Microsoft.Extensions.Logging, System.Security.Cryptography.ProtectedData, .NET runtime | MIT |
