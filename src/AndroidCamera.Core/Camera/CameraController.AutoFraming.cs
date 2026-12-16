@@ -51,13 +51,13 @@ public sealed partial class FrameOutput
     internal AutoFramingStatus FramingStatus => Volatile.Read(ref _framing)?.Status ?? AutoFramingStatus.Off;
 
     /// <summary>Applies auto framing (created the first time it is turned on in this run). Frame thread only.</summary>
-    private ReadOnlySpan<byte> Frame(ReadOnlySpan<byte> frame, Preferences settings)
+    private CropRect FramingCrop(ReadOnlySpan<byte> frame, Preferences settings)
     {
         var framing = _framing;
         if (framing == null)
         {
             if (!settings.AutoFraming) _framingInitFailed = false;
-            if (!settings.AutoFraming || _framingInitFailed || _camera.CreateFaceDetector is not { } create) return frame;
+            if (!settings.AutoFraming || _framingInitFailed || _camera.CreateFaceDetector is not { } create) return CropRect.Full(Size);
             try
             {
                 framing = new AutoFraming(Size, create, _camera.Log, _camera.ReportAutoFramingFailed);
@@ -67,11 +67,11 @@ public sealed partial class FrameOutput
                 _framingInitFailed = true;
                 _camera.Log.LogError(e, "Failed to initialize auto framing");
                 _camera.ReportAutoFramingFailed(e.Message);
-                return frame;
+                return CropRect.Full(Size);
             }
             Volatile.Write(ref _framing, framing);
         }
-        return framing.Process(frame, settings);
+        return framing.GetCrop(frame, settings);
     }
 
     /// <summary>Stops the detection thread once the source run has ended.</summary>

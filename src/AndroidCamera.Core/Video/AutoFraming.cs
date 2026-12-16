@@ -15,7 +15,7 @@ public sealed record AutoFramingStatus(bool Active, int Faces, double Zoom, doub
 
 /// <summary>
 /// Keeps the people in view centred by cropping and scaling up part of each frame (auto framing). Owned by one source run;
-/// <see cref="Process"/> runs on the frame thread and never waits for detection: faces are looked for on a thread of
+/// <see cref="GetCrop"/> runs on the frame thread and never waits for detection: faces are looked for on a thread of
 /// its own, a few times a second, in a downscaled copy of the frame, and the crop follows the latest result smoothly
 /// (<see cref="FramingMotion"/>). When detection is slow the rate drops instead of frames. Any error turns auto framing
 /// off (<paramref name="onError"/>) and frames pass through unchanged.
@@ -34,7 +34,7 @@ internal sealed class AutoFraming(FrameSize size, Func<IFaceDetector> create, IL
     private static readonly double TicksPerSecond = Stopwatch.Frequency;
 
     private readonly FramingMotion _motion = new(size);
-    private readonly CropScaler _scaler = new(size);
+    private readonly CropRect _full = CropRect.Full(size);
     private readonly byte[] _sample = new byte[FaceDetection.InputPixels * 3];
     private readonly SemaphoreSlim _wake = new(0);
     private Thread? _thread;
@@ -57,13 +57,13 @@ internal sealed class AutoFraming(FrameSize size, Func<IFaceDetector> create, IL
 
     public AutoFramingStatus Status => Volatile.Read(ref _status);
 
-    /// <summary>Returns the frame to send: cropped and scaled while auto framing frames someone, otherwise the frame itself.</summary>
-    public ReadOnlySpan<byte> Process(ReadOnlySpan<byte> frame, Preferences settings)
+    /// <summary>Returns the crop in decoded frame coordinates, or the whole frame when there is no crop.</summary>
+    public CropRect GetCrop(ReadOnlySpan<byte> frame, Preferences settings)
     {
         bool enabled = settings.AutoFraming;
         if (_failed)
         {
-            if (enabled) return frame;
+            if (enabled) return _full;
             _failed = false; // turned off after the error: a later "on" tries again
             _error = null;
             Volatile.Write(ref _busy, 0);
@@ -76,11 +76,11 @@ internal sealed class AutoFraming(FrameSize size, Func<IFaceDetector> create, IL
         {
             log.LogError(e, "Auto framing failed on the frame thread");
             Fail(e.Message);
-            return frame;
+            return _full;
         }
     }
 
-    private ReadOnlySpan<byte> Frame(ReadOnlySpan<byte> frame, Preferences settings, bool enabled)
+    private CropRect Frame(ReadOnlySpan<byte> frame, Preferences settings, bool enabled)
     {
         long now = Stopwatch.GetTimestamp();
         double dt = _lastTick == 0 ? 0 : (now - _lastTick) / TicksPerSecond;
@@ -108,7 +108,7 @@ internal sealed class AutoFraming(FrameSize size, Func<IFaceDetector> create, IL
         if (_error is { } error)
         {
             Fail(error);
-            return frame;
+            return _full;
         }
 
         if (enabled)
@@ -132,11 +132,11 @@ internal sealed class AutoFraming(FrameSize size, Func<IFaceDetector> create, IL
         if (_motion.AtRest)
         {
             Publish(enabled, 1);
-            return frame;
+            return _full;
         }
         var crop = _motion.Step(dt, Math.Clamp(settings.FramingSpeed, 0, 100) / 100.0);
         Publish(enabled, crop.ZoomOf(size));
-        return crop.IsFull(size) ? frame : _scaler.Apply(frame, crop);
+        return crop.IsFull(size) ? _full : crop;
     }
 
     private void Publish(bool enabled, double zoom)
@@ -147,7 +147,7 @@ internal sealed class AutoFraming(FrameSize size, Func<IFaceDetector> create, IL
         if (status != _status) Volatile.Write(ref _status, status);
     }
 
-    private void Fail(string reason)
+    internal void Fail(string reason)
     {
         if (_failed) return;
         _failed = true;

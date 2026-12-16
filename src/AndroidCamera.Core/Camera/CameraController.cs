@@ -543,7 +543,7 @@ public sealed partial class FrameOutput
     public void Deliver(ReadOnlySpan<byte> frame)
     {
         var settings = Settings;
-        frame = Frame(frame, settings); // Crop first so blur sees the picture sent to the sink.
+        frame = CropFrame(frame, settings); // Crop first so blur sees the picture sent to the sink.
         if (!settings.BackgroundBlur) _blurInitFailed = false;
         if (_blur == null && !_blurInitFailed && settings.BackgroundBlur && _camera.CreateSegmenter is { } create)
         {

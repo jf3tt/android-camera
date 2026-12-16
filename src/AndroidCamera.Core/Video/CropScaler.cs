@@ -1,3 +1,4 @@
+using System.Drawing;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -16,21 +17,28 @@ internal sealed class CropScaler(FrameSize size)
     private readonly int[] _xFraction = new int[size.Width];
     private int[] _upper = new int[size.Width * 3], _lower = new int[size.Width * 3];
 
-    public byte[] Apply(ReadOnlySpan<byte> frame, CropRect crop)
+    public byte[] Apply(ReadOnlySpan<byte> frame, CropRect crop) =>
+        Apply(frame, crop, new Rectangle(0, 0, size.Width, size.Height));
+
+    public byte[] Apply(ReadOnlySpan<byte> frame, CropRect crop, Rectangle destination)
     {
         int width = size.Width, height = size.Height;
         if (frame.Length < size.FrameBytes) throw new ArgumentException("The frame is smaller than the output size.", nameof(frame));
-        for (int x = 0; x < width; x++)
+        if (destination.Width <= 0 || destination.Height <= 0 || destination.Left < 0 || destination.Top < 0 ||
+            destination.Right > width || destination.Bottom > height)
+            throw new ArgumentOutOfRangeException(nameof(destination));
+        if (destination.Width != width || destination.Height != height) Array.Clear(_output);
+        for (int x = 0; x < destination.Width; x++)
         {
-            (int first, int fraction) = Sample(crop.X + (x + 0.5) * crop.Width / width - 0.5, width);
+            (int first, int fraction) = Sample(crop.X + (x + 0.5) * crop.Width / destination.Width - 0.5, width);
             _xOffset[x] = first * 3;
             _xFraction[x] = fraction;
         }
         int upperRow = -1, lowerRow = -1;
         ref byte output = ref MemoryMarshal.GetArrayDataReference(_output);
-        for (int y = 0; y < height; y++)
+        for (int y = 0; y < destination.Height; y++)
         {
-            (int first, int fraction) = Sample(crop.Y + (y + 0.5) * crop.Height / height - 0.5, height);
+            (int first, int fraction) = Sample(crop.Y + (y + 0.5) * crop.Height / destination.Height - 0.5, height);
             int second = Math.Min(first + 1, height - 1);
             if (first != upperRow)
             {
@@ -41,16 +49,17 @@ internal sealed class CropScaler(FrameSize size)
                 }
                 else
                 {
-                    Horizontal(frame.Slice(first * width * 3, width * 3), _upper);
+                    Horizontal(frame.Slice(first * width * 3, width * 3), _upper, destination.Width);
                 }
                 upperRow = first;
             }
             if (second != lowerRow)
             {
-                Horizontal(frame.Slice(second * width * 3, width * 3), _lower);
+                Horizontal(frame.Slice(second * width * 3, width * 3), _lower, destination.Width);
                 lowerRow = second;
             }
-            Vertical(ref Unsafe.Add(ref output, y * width * 3), width * 3, fraction);
+            int start = ((y + destination.Top) * width + destination.Left) * 3;
+            Vertical(ref Unsafe.Add(ref output, start), destination.Width * 3, fraction);
         }
         return _output;
     }
@@ -69,14 +78,14 @@ internal sealed class CropScaler(FrameSize size)
     }
 
     /// <summary>One source row resampled to the output width, with 8 extra bits of precision.</summary>
-    private void Horizontal(ReadOnlySpan<byte> row, int[] dest)
+    private void Horizontal(ReadOnlySpan<byte> row, int[] dest, int width)
     {
         ref byte source = ref MemoryMarshal.GetReference(row);
         ref int target = ref MemoryMarshal.GetArrayDataReference(dest);
         ref int offsets = ref MemoryMarshal.GetArrayDataReference(_xOffset);
         ref int fractions = ref MemoryMarshal.GetArrayDataReference(_xFraction);
         int last = row.Length - 3;
-        for (int x = 0; x < _xOffset.Length; x++)
+        for (int x = 0; x < width; x++)
         {
             int a = Unsafe.Add(ref offsets, x);
             int b = Math.Min(a + 3, last);

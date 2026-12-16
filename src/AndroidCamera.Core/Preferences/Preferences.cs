@@ -82,6 +82,7 @@ public sealed record Preferences
     public int Contrast { get; init; } = 100;
     public int Color { get; init; } = 100;
     public bool Mirror { get; init; }
+    public bool ImageStabilization { get; init; }
     public bool BackgroundBlur { get; init; }
     public int BlurStrength { get; init; } = 50;
     /// <summary>Auto framing: crop and zoom so the people in view stay centred (applied by this app, see <see cref="Video.AutoFraming"/>).</summary>
@@ -114,7 +115,8 @@ public sealed record Preferences
 
     /// <summary>Drops the fields that do not affect a running stream, so changing them does not restart it.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public Preferences StreamPart => (this with { Reconnect = false, CloseToTray = false, Autostart = false }).WithAutoFraming(Defaults);
+    public Preferences StreamPart => (this with { Reconnect = false, CloseToTray = false, Autostart = false, ImageStabilization = false })
+        .WithAutoFraming(Defaults);
 
     /// <summary>
     /// These preferences with auto framing taken from <paramref name="source"/>. Auto framing is applied to the decoded frames
@@ -142,7 +144,7 @@ public sealed record Preferences
     /// <summary>Copies picture adjustments, background blur, white balance and focus.</summary>
     public Preferences WithPanel(Preferences source) => WithPicture(source).WithCameraControls(source) with
     {
-        BackgroundBlur = source.BackgroundBlur, BlurStrength = source.BlurStrength,
+        ImageStabilization = source.ImageStabilization, BackgroundBlur = source.BackgroundBlur, BlurStrength = source.BlurStrength,
     };
 
     /// <summary>
@@ -171,7 +173,7 @@ public sealed record Preferences
     public bool SameStreamExceptCameraControls(Preferences other) => StreamPart.WithCameraControls(other) == other.StreamPart;
 
     /// <summary>Whether the two differ only in what the panel edits (see <see cref="WithPanel"/>) and settings that never affect the stream.</summary>
-    public bool SameStreamExceptPanel(Preferences other) => StreamPart.WithPanel(other) == other.StreamPart;
+    public bool SameStreamExceptPanel(Preferences other) => StreamPart.WithPanel(other.StreamPart) == other.StreamPart;
 
     /// <summary>
     /// The <c>camera_awb</c> value for the scrcpy server: the choice, or <c>manual:K</c> with the colour temperature.

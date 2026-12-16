@@ -44,6 +44,7 @@ public sealed partial class PictureViewModel : ObservableObject, IDisposable
         _model = session.Current;
         session.Updated += OnUpdated;
         session.CapabilitiesChanged += OnCapabilitiesChanged;
+        session.StabilizationFailed += OnStabilizationFailed;
         RebuildCameraOptions();
     }
 
@@ -52,6 +53,11 @@ public sealed partial class PictureViewModel : ObservableObject, IDisposable
     public double Zoom { get => _model.Zoom; set => Change(nameof(Zoom), p => p with { Zoom = Clamp(value, ZoomMin, ZoomMax) }, nameof(ZoomText)); }
     public string ZoomText => (_model.Zoom / 100.0).ToString("0.00", CultureInfo.InvariantCulture) + "×";
     public bool Mirror { get => _model.Mirror; set => Change(nameof(Mirror), p => p with { Mirror = value }); }
+    public bool ImageStabilization
+    {
+        get => _model.ImageStabilization;
+        set => Change(nameof(ImageStabilization), p => p with { ImageStabilization = value });
+    }
 
     public bool BackgroundBlur { get => _model.BackgroundBlur; set => Change(nameof(BackgroundBlur), p => p with { BackgroundBlur = value }); }
     public double BlurStrength { get => _model.BlurStrength; set => Change(nameof(BlurStrength), p => p with { BlurStrength = Clamp(value, 1, 100) }); }
@@ -213,6 +219,12 @@ public sealed partial class PictureViewModel : ObservableObject, IDisposable
         if (!_disposed) RebuildCameraOptions();
     }
 
+    private void OnStabilizationFailed(string reason)
+    {
+        if (!_disposed && _model.ImageStabilization)
+            LoadFrom(_model with { ImageStabilization = false });
+    }
+
     /// <summary>Whether any adjustment differs from its default (enables "Reset").</summary>
     public bool IsAdjusted => _model.WithPanel(Preferences.Defaults) != _model;
 
@@ -317,6 +329,7 @@ public sealed partial class PictureViewModel : ObservableObject, IDisposable
         _disposed = true;
         _session.Updated -= OnUpdated;
         _session.CapabilitiesChanged -= OnCapabilitiesChanged;
+        _session.StabilizationFailed -= OnStabilizationFailed;
         _pending?.Cancel();
         _pending?.Dispose();
     }
