@@ -11,7 +11,7 @@ Mica, the system theme and accent colour, `NavigationView`, settings cards, `Inf
 for errors, a tray icon with a native menu. The design follows
 [`docs/ui-win11-guidelines.md`](docs/ui-win11-guidelines.md).
 
-![Main window: live preview with the controls panel (Source, Video quality, Phone camera, Picture, Background)](docs/images/app-main.png)
+![Live preview with Keep me in frame enabled and controls for framing, follow speed and maximum zoom](docs/images/app-main.png)
 
 ![Background blur on, from the Background section of the controls panel](docs/images/background-blur.png)
 
@@ -253,6 +253,7 @@ Without the variable the app behaves as usual.
     (less when the PC is busy), in every source and application. Off by default; settings are saved.
   - *Background*: turn on **Blur background** and adjust **Blur strength** while streaming. An offline
     person mask keeps the subject sharp in the preview and virtual camera. Blur defaults to off and both settings are saved.
+    If blur fails during a call, the stream continues without it and the panel explains why it turned off.
 
   *Source* and *Video quality* are set once and start collapsed, with their current values in the
   header; the remaining sections are adjusted during a call and start open. Everything applies right away
