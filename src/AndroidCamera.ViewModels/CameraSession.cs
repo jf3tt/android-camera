@@ -33,6 +33,7 @@ public sealed class CameraSession : IAsyncDisposable
         _monitor.PictureWanted = () => IsWindowVisible() && Volatile.Read(ref _pictureInFlight) == 0;
         _monitor.Updated += OnMonitorUpdated;
         _camera.CapabilitiesChanged += OnCapabilitiesChanged;
+        _camera.BlurFailed += OnBlurFailed;
     }
 
     /// <summary>What the phone camera supports, once a stream has reported it.</summary>
@@ -72,6 +73,11 @@ public sealed class CameraSession : IAsyncDisposable
     public event Action<string>? DecoderFellBack;
 
     private void OnFellBack(string reason) => _ui.Post(() => DecoderFellBack?.Invoke(reason));
+
+    /// <summary>Raised on the UI thread when background blur failed and was turned off; the text says why.</summary>
+    public event Action<string>? BlurFailed;
+
+    private void OnBlurFailed(string reason) => _ui.Post(() => BlurFailed?.Invoke(reason));
 
     public void Begin()
     {
@@ -113,6 +119,7 @@ public sealed class CameraSession : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _notices.FellBackToFFmpeg -= OnFellBack;
+        _camera.BlurFailed -= OnBlurFailed;
         _camera.CapabilitiesChanged -= OnCapabilitiesChanged;
         _monitor.Updated -= OnMonitorUpdated;
         await _monitor.DisposeAsync().ConfigureAwait(false); // stops pushing before the UI goes away

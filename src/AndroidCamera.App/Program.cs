@@ -26,10 +26,28 @@ public static class Program
             // Background failures would otherwise end the process (or vanish) without a trace in the log.
             AppDomain.CurrentDomain.UnhandledException += (_, e) =>
             {
-                Log.Fatal(e.ExceptionObject as Exception, "Unhandled exception");
-                Log.CloseAndFlush();
+                if (e.ExceptionObject is Exception ex)
+                {
+                    if (string.IsNullOrEmpty(ex.StackTrace))
+                        Log.Fatal(ex, "Unhandled AppDomain exception (IsTerminating={IsTerminating}){NewLine}{StackTrace}",
+                            e.IsTerminating, Environment.NewLine, Environment.StackTrace);
+                    else
+                        Log.Fatal(ex, "Unhandled AppDomain exception (IsTerminating={IsTerminating})", e.IsTerminating);
+                }
+                else
+                {
+                    Log.Fatal("Unhandled AppDomain exception object (IsTerminating={IsTerminating}): {ExceptionObject}{NewLine}{StackTrace}",
+                        e.IsTerminating, e.ExceptionObject, Environment.NewLine, Environment.StackTrace);
+                }
+                if (e.IsTerminating) Log.CloseAndFlush();
             };
-            TaskScheduler.UnobservedTaskException += (_, e) => Log.Error(e.Exception, "Unobserved task exception");
+            TaskScheduler.UnobservedTaskException += (_, e) =>
+            {
+                if (string.IsNullOrEmpty(e.Exception.StackTrace))
+                    Log.Fatal(e.Exception, "Unobserved task exception{NewLine}{StackTrace}", Environment.NewLine, Environment.StackTrace);
+                else
+                    Log.Fatal(e.Exception, "Unobserved task exception");
+            };
             return Run(args, paths);
         }
         catch (Exception e)

@@ -340,6 +340,8 @@ internal sealed unsafe class DecoderSession : IDisposable
         if (_processor is not null && _configuredOnce && _configured.Equals(settings)) return;
         if (_processor is null || !_configuredOnce)
         {
+            foreach (var view in _inputViews.Values) view.Dispose();
+            _inputViews.Clear();
             _processor?.Dispose();
             _enumerator?.Dispose();
             _targetView?.Dispose();

@@ -1,33 +1,49 @@
 namespace AndroidCamera.Core.Video;
 
 /// <summary>Box-average to a small image, then interpolate between block centres for a smooth blur.</summary>
-internal sealed class BlurCompositor(FrameSize size)
+internal sealed class BlurCompositor
 {
-    private readonly byte[] _output = new byte[size.FrameBytes];
+    private readonly FrameSize _size;
+    private readonly byte[] _output;
     private byte[] _small = [];
     private BilinearScale? _scale;
     private int _block;
 
+    public BlurCompositor(FrameSize size)
+    {
+        if (size.Width <= 0 || size.Height <= 0)
+            throw new ArgumentOutOfRangeException(nameof(size), "Frame size dimensions must be positive.");
+        _size = size;
+        _output = new byte[checked(size.Width * size.Height * 3)];
+    }
+
     public byte[] Apply(ReadOnlySpan<byte> frame, ReadOnlySpan<byte> foreground, int strength)
     {
-        int block = 4 + strength * size.Width / 3200;
-        int w = (size.Width + block - 1) / block, h = (size.Height + block - 1) / block;
+        int expectedPixels = _size.Width * _size.Height;
+        if (frame.Length != expectedPixels * 3)
+            throw new ArgumentException($"Expected BGR24 frame of {expectedPixels * 3} bytes, got {frame.Length}.", nameof(frame));
+        if (foreground.Length != expectedPixels)
+            throw new ArgumentException($"Expected mask of {expectedPixels} bytes, got {foreground.Length}.", nameof(foreground));
+
+        int clampedStrength = Math.Clamp(strength, 1, 100);
+        int block = Math.Max(4, 4 + (int)((long)clampedStrength * _size.Width / 3200));
+        int w = (_size.Width + block - 1) / block, h = (_size.Height + block - 1) / block;
         if (_block != block)
         {
             _small = new byte[w * h * 3];
-            _scale = new BilinearScale(w, h, size.Width, size.Height);
+            _scale = new BilinearScale(w, h, _size.Width, _size.Height);
             _block = block;
         }
         for (int y = 0; y < h; y++)
         {
-            int top = y * size.Height / h, bottom = (y + 1) * size.Height / h;
+            int top = (int)((long)y * _size.Height / h), bottom = (int)((long)(y + 1) * _size.Height / h);
             for (int x = 0; x < w; x++)
             {
-                int left = x * size.Width / w, right = (x + 1) * size.Width / w;
+                int left = (int)((long)x * _size.Width / w), right = (int)((long)(x + 1) * _size.Width / w);
                 int b = 0, g = 0, r = 0;
                 for (int row = top; row < bottom; row++)
                 {
-                    var pixels = frame.Slice(3 * (row * size.Width + left), 3 * (right - left));
+                    var pixels = frame.Slice(3 * (row * _size.Width + left), 3 * (right - left));
                     for (int i = 0; i < pixels.Length; i += 3)
                     {
                         b += pixels[i];
@@ -35,7 +51,7 @@ internal sealed class BlurCompositor(FrameSize size)
                         r += pixels[i + 2];
                     }
                 }
-                int area = (bottom - top) * (right - left);
+                int area = Math.Max(1, (bottom - top) * (right - left));
                 int offset = 3 * (y * w + x);
                 _small[offset] = (byte)(b / area);
                 _small[offset + 1] = (byte)(g / area);
@@ -55,11 +71,28 @@ internal sealed class BlurCompositor(FrameSize size)
 }
 
 /// <summary>Pixel-centred, fixed-point interpolation. Cache horizontally expanded rows during upsampling.</summary>
-internal sealed class BilinearScale(int width, int height, int outputWidth, int outputHeight)
+internal sealed class BilinearScale
 {
-    private readonly Sample[] _xs = Axis(width, outputWidth);
-    private readonly Sample[] _ys = Axis(height, outputHeight);
-    private byte[] _top = new byte[outputWidth * 3], _bottom = new byte[outputWidth * 3];
+    private readonly int _width, _height, _outputWidth, _outputHeight;
+    private readonly Sample[] _xs;
+    private readonly Sample[] _ys;
+    private byte[] _top, _bottom;
+
+    public BilinearScale(int width, int height, int outputWidth, int outputHeight)
+    {
+        if (width <= 0) throw new ArgumentOutOfRangeException(nameof(width));
+        if (height <= 0) throw new ArgumentOutOfRangeException(nameof(height));
+        if (outputWidth <= 0) throw new ArgumentOutOfRangeException(nameof(outputWidth));
+        if (outputHeight <= 0) throw new ArgumentOutOfRangeException(nameof(outputHeight));
+        _width = width;
+        _height = height;
+        _outputWidth = outputWidth;
+        _outputHeight = outputHeight;
+        _xs = Axis(width, outputWidth);
+        _ys = Axis(height, outputHeight);
+        _top = new byte[outputWidth * 3];
+        _bottom = new byte[outputWidth * 3];
+    }
 
     private readonly record struct Sample(int First, int Second, int Fraction);
 
@@ -77,7 +110,13 @@ internal sealed class BilinearScale(int width, int height, int outputWidth, int 
 
     public void Resize(ReadOnlySpan<byte> input, Span<byte> output, int channels)
     {
-        int previous = -1, stride = outputWidth * channels;
+        if (channels is < 1 or > 3) throw new ArgumentOutOfRangeException(nameof(channels));
+        int expectedIn = _width * _height * channels;
+        int expectedOut = _outputWidth * _outputHeight * channels;
+        if (input.Length < expectedIn) throw new ArgumentException($"Expected at least {expectedIn} input bytes, got {input.Length}.", nameof(input));
+        if (output.Length < expectedOut) throw new ArgumentException($"Expected at least {expectedOut} output bytes, got {output.Length}.", nameof(output));
+
+        int previous = -1, stride = _outputWidth * channels;
         for (int y = 0; y < _ys.Length; y++)
         {
             var row = _ys[y];
@@ -86,8 +125,8 @@ internal sealed class BilinearScale(int width, int height, int outputWidth, int 
                 if (previous >= 0 && row.First == previous + 1)
                     (_top, _bottom) = (_bottom, _top);
                 else
-                    Expand(input[(row.First * width * channels)..], _top, channels);
-                Expand(input[(row.Second * width * channels)..], _bottom, channels);
+                    Expand(input[(row.First * _width * channels)..], _top, channels);
+                Expand(input[(row.Second * _width * channels)..], _bottom, channels);
                 previous = row.First;
             }
             var dest = output.Slice(y * stride, stride);

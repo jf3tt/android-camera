@@ -77,6 +77,9 @@ public sealed class CameraController : IAsyncDisposable
     /// <summary>Raised (any thread) when <see cref="Capabilities"/> changes.</summary>
     public event Action? CapabilitiesChanged;
 
+    /// <summary>Raised (any thread) when background blur fails and is turned off; the text says why.</summary>
+    public event Action<string>? BlurFailed;
+
     /// <summary>What the selected phone camera supports, once a stream has reported it; null until then.</summary>
     public CameraCapabilities? Capabilities => Volatile.Read(ref _capabilities);
 
@@ -456,6 +459,31 @@ public sealed class CameraController : IAsyncDisposable
     }
 
     internal void AddBytes(long n) => Interlocked.Add(ref _bytesIn, n);
+
+    internal void ReportBlurFailed(string reason)
+    {
+        BlurFailed?.Invoke(reason);
+        _ = DisableBlurAsync();
+    }
+
+    private async Task DisableBlurAsync()
+    {
+        if (!Current.BackgroundBlur) return;
+        try
+        {
+            await UpdateAsync(p => p.BackgroundBlur ? p with { BackgroundBlur = false } : p).ConfigureAwait(false);
+        }
+        catch (Exception e)
+        {
+            _log.LogWarning(e, "Could not save disabling background blur after error; turning it off in memory");
+            lock (_settingsGate)
+            {
+                if (!_settings.BackgroundBlur) return;
+                _settings = _settings with { BackgroundBlur = false };
+            }
+            Interlocked.Increment(ref _settingsSeq);
+        }
+    }
 }
 
 /// <summary>Where a source delivers decoded frames.</summary>
@@ -464,6 +492,7 @@ public sealed class FrameOutput
     private readonly CameraController _camera;
     private readonly IFrameSink _sink;
     private Video.BackgroundBlur? _blur;
+    private bool _blurInitFailed;
     internal ValueTask ReleaseBlurAsync() => _blur?.DisposeAsync() ?? ValueTask.CompletedTask;
     private long _nextPreview;
     private bool _started;
@@ -513,8 +542,20 @@ public sealed class FrameOutput
     public void Deliver(ReadOnlySpan<byte> frame)
     {
         var settings = Settings;
-        if (_blur == null && settings.BackgroundBlur && _camera.CreateSegmenter is { } create)
-            _blur = new Video.BackgroundBlur(Size, create, _camera.Log);
+        if (!settings.BackgroundBlur) _blurInitFailed = false;
+        if (_blur == null && !_blurInitFailed && settings.BackgroundBlur && _camera.CreateSegmenter is { } create)
+        {
+            try
+            {
+                _blur = new Video.BackgroundBlur(Size, create, _camera.Log, _camera.ReportBlurFailed);
+            }
+            catch (Exception e)
+            {
+                _blurInitFailed = true;
+                _camera.Log.LogError(e, "Failed to initialize background blur; disabling background blur");
+                _camera.ReportBlurFailed(e.Message);
+            }
+        }
         if (_blur != null) frame = _blur.Process(frame, settings);
         _sink.Send(frame);
         var now = System.Diagnostics.Stopwatch.GetTimestamp();

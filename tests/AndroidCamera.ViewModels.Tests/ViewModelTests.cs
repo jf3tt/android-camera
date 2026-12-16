@@ -21,22 +21,34 @@ internal sealed class Harness : IAsyncDisposable, IFrameSource, IFrameSinkFactor
 
     public sealed class PhoneInfoScript { public string AdbOutput = ""; public string CameraListing = ""; }
 
-    public Harness(Preferences? prefs = null)
+    public Harness(Preferences? prefs = null, Func<AndroidCamera.Core.Video.IPersonSegmenter>? createSegmenter = null)
     {
         Camera = new CameraController(this, this, this, new CameraTiming { ConsumerPoll = TimeSpan.FromMilliseconds(5), PreviewEvery = TimeSpan.FromMilliseconds(1) },
-            prefs ?? Preferences.Defaults, NullLogger<CameraController>.Instance);
+            prefs ?? Preferences.Defaults, NullLogger<CameraController>.Instance, createSegmenter);
         var phone = new PhoneMonitor(this, () => true, NullLogger<PhoneMonitor>.Instance, TimeSpan.FromMilliseconds(20));
         var monitor = new MonitorService(Camera, phone, NullLogger<MonitorService>.Instance);
         Session = new CameraSession(Camera, phone, monitor, new InlineDispatcher(), this);
     }
 
+    public bool DeliverFrames;
+
     /// <summary>Reported by the source when the camera starts, as the scrcpy server does.</summary>
     public CameraCapabilities? Capabilities;
 
-    public Task RunAsync(Preferences p, FrameOutput output, CancellationToken ct)
+    public async Task RunAsync(Preferences p, FrameOutput output, CancellationToken ct)
     {
         if (Capabilities is not null) output.ReportCapabilities(Capabilities);
-        return Task.Delay(Timeout.Infinite, ct);
+        if (!DeliverFrames)
+        {
+            await Task.Delay(Timeout.Infinite, ct);
+            return;
+        }
+        var frame = new byte[output.Size.FrameBytes];
+        while (!ct.IsCancellationRequested)
+        {
+            output.Deliver(frame);
+            await Task.Delay(5, ct);
+        }
     }
     public IFrameSink Open(FrameSize size)
     {
@@ -509,9 +521,31 @@ public class DecoderSettingTests
         Assert.False(vm.ShowNotice);
         h.RaiseFallback("the GPU driver reset");
         Assert.True(vm.ShowNotice);
+        Assert.Equal("Decoder switched", vm.NoticeTitle);
         Assert.Contains("ffmpeg", vm.NoticeText);
         Assert.Contains("the GPU driver reset", vm.NoticeText);
         Assert.False(vm.ShowError); // not an error state
+    }
+
+    [Fact]
+    public async Task BlurFailureShowsNoticeAndTurnsToggleOff()
+    {
+        await using var h = new Harness(
+            Preferences.Defaults with { BackgroundBlur = true },
+            () => throw new InvalidOperationException("model load failed"))
+        {
+            DeliverFrames = true,
+        };
+        var vm = new CameraViewModel(h.Session);
+        using var picture = new PictureViewModel(h.Session, TimeSpan.FromMilliseconds(5));
+        Assert.True(picture.BackgroundBlur);
+
+        h.Session.Begin();
+        await Harness.Eventually(() => vm.ShowNotice && !picture.BackgroundBlur, "blur notice and toggle off");
+        Assert.Equal("Background blur turned off", vm.NoticeTitle);
+        Assert.Contains("model load failed", vm.NoticeText);
+        Assert.False(vm.ShowError);
+        Assert.False(h.Camera.Current.BackgroundBlur);
     }
 }
 

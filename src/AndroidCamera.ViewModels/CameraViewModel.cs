@@ -21,13 +21,21 @@ public sealed partial class CameraViewModel : ObservableObject
         session.Updated += OnUpdated;
         session.DecoderFellBack += reason =>
         {
+            NoticeTitle = "Decoder switched";
             NoticeText = "Hardware decoding failed, so the picture is now decoded by ffmpeg. " + reason;
+            ShowNotice = true;
+        };
+        session.BlurFailed += reason =>
+        {
+            NoticeTitle = "Background blur turned off";
+            NoticeText = "Background blur failed and was turned off so streaming can continue. " + reason;
             ShowNotice = true;
         };
     }
 
-    /// <summary>A non-blocking message (the decoder was switched); closed by the user or by the next start.</summary>
+    /// <summary>A non-blocking message (decoder switched or background blur turned off); closed by the user.</summary>
     [ObservableProperty] private bool _showNotice;
+    [ObservableProperty] private string _noticeTitle = "Decoder switched";
     [ObservableProperty] private string _noticeText = "";
 
     [ObservableProperty] private StreamState _state = StreamState.Stopped;

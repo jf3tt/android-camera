@@ -46,9 +46,12 @@ public sealed class CameraRig : IFrameSource, IPreferencesPersistence, IAsyncDis
     };
 
     public CameraRig(Preferences prefs, CameraTiming? timing = null, params SourceStep[] steps)
+        : this(prefs, timing, null, steps) { }
+
+    public CameraRig(Preferences prefs, CameraTiming? timing, Func<Video.IPersonSegmenter>? createSegmenter, params SourceStep[] steps)
     {
         _steps = steps;
-        Camera = new CameraController(this, Sink, this, timing ?? TestTiming, prefs, NullLogger<CameraController>.Instance);
+        Camera = new CameraController(this, Sink, this, timing ?? TestTiming, prefs, NullLogger<CameraController>.Instance, createSegmenter);
         Camera.StreamLost += _ => Interlocked.Increment(ref _lost);
     }
 
