@@ -226,13 +226,35 @@ public class CameraControllerTests
     }
 
     [Fact]
-    public async Task ASourceWithoutLiveControlsRestartsButKeepsTheVirtualCamera()
+    public async Task ExposureLocksAndUnlocksLiveWithoutRestarting()
+    {
+        var sent = new List<Preferences>();
+        await using var r = Rig(null, LiveControls(sent));
+        r.Camera.RequestStart();
+        await r.WaitStateAsync(StreamState.Streaming);
+
+        await r.Camera.UpdateAsync(p => p with { ExposureLocked = true });
+        Assert.True(r.Camera.Current.ExposureLocked);
+        await r.Camera.UpdateAsync(p => p with { ExposureLocked = false });
+        Assert.False(r.Camera.Current.ExposureLocked);
+
+        Assert.Equal([true, false], sent.Select(p => p.ExposureLocked));
+        Assert.Equal(1, r.Calls);
+        Assert.Equal(1, r.Sink.Opens);
+        Assert.Equal(0, r.Sink.Closed);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ASourceWithoutLiveControlsRestartsButKeepsTheVirtualCamera(bool exposure)
     {
         await using var r = Rig(null, LiveControls([], live: false));
         r.Camera.RequestStart();
         await r.WaitStateAsync(StreamState.Streaming);
-        await r.Camera.UpdateAsync(p => p with { WhiteBalance = WhiteBalanceChoice.Lock });
+        await r.Camera.UpdateAsync(p => exposure ? p with { ExposureLocked = true } : p with { WhiteBalance = WhiteBalanceChoice.Lock });
         await r.WaitForAsync(() => r.Calls == 2 && r.Camera.Status.State == StreamState.Streaming, "restart");
+        Assert.Equal(exposure, r.Camera.Current.ExposureLocked);
         Assert.Equal(1, r.Sink.Opens); // applications keep the same camera
         Assert.Equal(0, r.Sink.Closed);
     }

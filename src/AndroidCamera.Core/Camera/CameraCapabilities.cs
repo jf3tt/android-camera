@@ -3,13 +3,15 @@ using System.Globalization;
 namespace AndroidCamera.Core;
 
 /// <summary>
-/// The white balance and focus modes the phone camera supports, as our scrcpy server reports them when the stream starts
+/// The camera controls the phone supports, as our scrcpy server reports them when the stream starts
 /// (a log line <c>acam-caps: awb=auto,lock,daylight,… kelvin=2000-10000 af=continuous,lock,manual focus=10.00</c>).
 /// </summary>
 /// <param name="WhiteBalance">Values of <see cref="WhiteBalanceChoice"/> the camera supports.</param>
 /// <param name="Focus">Values of <see cref="FocusChoice"/> the camera supports; empty for a fixed-focus camera.</param>
 /// <param name="FocusDiopters">The closest focus distance in diopters (1 / metres); 0 when the lens cannot be set manually.</param>
-public sealed record CameraCapabilities(IReadOnlyList<string> WhiteBalance, int MinKelvin, int MaxKelvin, IReadOnlyList<string> Focus, double FocusDiopters)
+/// <param name="SupportsExposureLock">Whether the server and camera support locking auto-exposure.</param>
+public sealed record CameraCapabilities(IReadOnlyList<string> WhiteBalance, int MinKelvin, int MaxKelvin, IReadOnlyList<string> Focus, double FocusDiopters,
+    bool SupportsExposureLock = false)
 {
     public const string Marker = "acam-caps:";
 
@@ -29,6 +31,7 @@ public sealed record CameraCapabilities(IReadOnlyList<string> WhiteBalance, int 
         IReadOnlyList<string> awb = [], af = [];
         int min = WhiteBalanceChoice.MinKelvin, max = WhiteBalanceChoice.MaxKelvin;
         double focus = 0;
+        bool supportsExposureLock = false;
         foreach (var token in line[(at + Marker.Length)..].Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
             var eq = token.IndexOf('=');
@@ -54,10 +57,13 @@ public sealed record CameraCapabilities(IReadOnlyList<string> WhiteBalance, int 
                 case "focus":
                     double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out focus);
                     break;
+                case "ae":
+                    supportsExposureLock = value.Split(',').Contains("lock");
+                    break;
             }
         }
-        if (awb.Count == 0) return null;
-        return new CameraCapabilities(awb, min, max, af, focus);
+        if (awb.Count == 0 && !supportsExposureLock) return null;
+        return new CameraCapabilities(awb, min, max, af, focus, supportsExposureLock);
     }
 
     /// <summary>

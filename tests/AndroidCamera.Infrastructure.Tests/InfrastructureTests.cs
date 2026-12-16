@@ -82,7 +82,7 @@ public class ScrcpyRuntimeTests
         using var dex = new MemoryStream();
         using (var entry = zip.GetEntry("classes.dex")!.Open()) entry.CopyTo(dex);
         var text = System.Text.Encoding.ASCII.GetString(dex.ToArray());
-        foreach (var option in new[] { "camera_awb", "camera_af", "Lock camera white balance", "Lock camera focus", "acam-caps: ", "manual:" })
+        foreach (var option in new[] { "camera_awb", "camera_af", "camera_ae", "Lock camera white balance", "Lock camera focus", "Lock camera exposure", "acam-caps: ", "manual:" })
             Assert.Contains(option, text);
     }
 
@@ -318,12 +318,16 @@ public class DecoderTests
         }));
 
     [Fact]
+    public void ExposureLockArgumentIsOnlySentWhenLocked() =>
+        Assert.Equal(["camera_ae=lock"], AndroidSource.CameraControlArgs(Preferences.Defaults with { ExposureLocked = true }));
+
+    [Fact]
     public void CameraControlMessageMatchesTheServerPatch()
     {
         // ControlMessageReader: type byte 96 (TYPE_CAMERA_SET_CONTROLS), then parseString(): a 4-byte big-endian length and UTF-8
-        var text = CameraControlChannel.Text(Preferences.Defaults with { WhiteBalance = WhiteBalanceChoice.Lock });
-        Assert.Equal("awb=lock af=continuous", text);
-        Assert.Equal([96, 0, 0, 0, 22, .. System.Text.Encoding.UTF8.GetBytes(text)], CameraControlChannel.Encode(text));
+        var text = CameraControlChannel.Text(Preferences.Defaults with { WhiteBalance = WhiteBalanceChoice.Lock, ExposureLocked = true }, true);
+        Assert.Equal("awb=lock af=continuous ae=lock", text);
+        Assert.Equal([96, 0, 0, 0, 30, .. System.Text.Encoding.UTF8.GetBytes(text)], CameraControlChannel.Encode(text));
     }
 
     [Fact]
@@ -337,14 +341,37 @@ public class DecoderTests
         using var channel = await CameraControlChannel.ConnectAsync($"127.0.0.1:{port}", started, NullLogger.Instance, default);
         Assert.NotNull(channel);
         using var server = await accept;
-        await channel.SendAsync(started); // what the server started with: nothing to send
+        await channel.SendAsync(() => started, true); // what the server started with: nothing to send
         var manual = started with { WhiteBalance = WhiteBalanceChoice.Manual, WhiteBalanceKelvin = 4500 };
-        await channel.SendAsync(manual);
-        await channel.SendAsync(manual); // a repeat: not sent
-        await channel.SendAsync(manual with { Focus = FocusChoice.Lock });
-        byte[] expected = [.. CameraControlChannel.Encode("awb=manual:4500 af=continuous"), .. CameraControlChannel.Encode("awb=manual:4500 af=lock")];
+        await channel.SendAsync(() => manual, true);
+        await channel.SendAsync(() => manual, true); // a repeat: not sent
+        await channel.SendAsync(() => manual with { ExposureLocked = true }, true);
+        await channel.SendAsync(() => manual, true);
+        byte[] expected = [.. CameraControlChannel.Encode("awb=manual:4500 af=continuous ae=auto"),
+            .. CameraControlChannel.Encode("awb=manual:4500 af=continuous ae=lock"),
+            .. CameraControlChannel.Encode("awb=manual:4500 af=continuous ae=auto")];
         var got = new byte[expected.Length];
         await server.GetStream().ReadExactlyAsync(got);
         Assert.Equal(expected, got);
+    }
+
+    [Fact]
+    public async Task UnsupportedExposureLockDoesNotSendACommand()
+    {
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        var accept = listener.AcceptTcpClientAsync();
+        using var channel = await CameraControlChannel.ConnectAsync($"127.0.0.1:{port}", Preferences.Defaults, NullLogger.Instance, default);
+        Assert.NotNull(channel);
+        using var server = await accept;
+        var locked = Preferences.Defaults with { ExposureLocked = true };
+        await channel.SendAsync(() => locked, false);
+        await channel.SendAsync(() => locked with { Focus = FocusChoice.Lock }, false);
+        channel.Dispose();
+
+        using var received = new MemoryStream();
+        await server.GetStream().CopyToAsync(received);
+        Assert.Equal(CameraControlChannel.Encode("awb=auto af=lock"), received.ToArray());
     }
 }

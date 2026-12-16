@@ -429,7 +429,7 @@ public class PictureViewModelTests
 public class CameraPanelTests
 {
     private static readonly CameraCapabilities Redmi = CameraCapabilities.TryParse(
-        "acam-caps: awb=auto,lock,daylight,cloudy,shade,twilight,fluorescent,warm-fluorescent,incandescent,manual kelvin=2000-10000 af=continuous,lock,manual focus=10.00")!;
+        "acam-caps: awb=auto,lock,daylight,cloudy,shade,twilight,fluorescent,warm-fluorescent,incandescent,manual kelvin=2000-10000 af=continuous,lock,manual focus=10.00 ae=auto,lock")!;
 
     [Fact]
     public async Task ListsShowWhatTheCameraSupports()
@@ -449,6 +449,30 @@ public class CameraPanelTests
     }
 
     [Fact]
+    public async Task ExposureLockAppliesAndResetsOnASupportedCamera()
+    {
+        await using var h = new Harness { Capabilities = Redmi };
+        using var vm = new PictureViewModel(h.Session, TimeSpan.FromMilliseconds(5));
+        Assert.Equal(0, vm.ExposureIndex);
+        Assert.False(vm.CanLockExposure);
+
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(PictureViewModel.CanLockExposure) && vm.CanLockExposure)
+                ready.TrySetResult();
+        };
+        h.Session.Start();
+        await ready.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        vm.ExposureIndex = 1;
+        await Harness.Eventually(() => h.Camera.Current.ExposureLocked, "exposure locked");
+
+        await vm.ResetCommand.ExecuteAsync(null);
+        Assert.Equal(0, vm.ExposureIndex);
+        Assert.False(h.Camera.Current.ExposureLocked);
+    }
+
+    [Fact]
     public async Task FixedFocusCameraHasNoFocusChoice()
     {
         await using var h = new Harness { Capabilities = CameraCapabilities.TryParse("acam-caps: awb=auto,lock,daylight af= focus=0.00") };
@@ -457,6 +481,9 @@ public class CameraPanelTests
         await Harness.Eventually(() => vm.CapabilitiesKnown, "capabilities");
         Assert.False(vm.HasFocus);
         Assert.True(vm.IsFixedFocus);
+        Assert.False(vm.CanLockExposure);
+        vm.ExposureIndex = 1;
+        Assert.Equal(0, vm.ExposureIndex);
         Assert.Equal(["auto", "lock", "daylight"], vm.WhiteBalanceOptions.Select(o => o.Key));
     }
 

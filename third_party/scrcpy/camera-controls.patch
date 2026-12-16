@@ -1,5 +1,5 @@
 diff --git a/server/src/main/java/com/genymobile/scrcpy/Options.java b/server/src/main/java/com/genymobile/scrcpy/Options.java
-index 26a6ba9..cce41d4 100644
+index 26a6ba9..ac82c48 100644
 --- a/server/src/main/java/com/genymobile/scrcpy/Options.java
 +++ b/server/src/main/java/com/genymobile/scrcpy/Options.java
 @@ -9,6 +9,7 @@ import com.genymobile.scrcpy.model.Orientation;
@@ -10,16 +10,17 @@ index 26a6ba9..cce41d4 100644
  import com.genymobile.scrcpy.video.CameraFacing;
  import com.genymobile.scrcpy.video.VideoCodec;
  import com.genymobile.scrcpy.video.VideoSource;
-@@ -49,6 +50,8 @@ public class Options {
+@@ -49,6 +50,9 @@ public class Options {
      private int cameraFps;
      private boolean cameraHighSpeed;
      private boolean cameraTorch;
 +    private String cameraAwb = "auto";
 +    private String cameraAf = "continuous";
++    private boolean cameraAeLocked;
      private boolean showTouches;
      private boolean stayAwake;
      private int screenOffTimeout = -1;
-@@ -195,6 +198,14 @@ public class Options {
+@@ -195,6 +199,18 @@ public class Options {
          return cameraTorch;
      }
  
@@ -31,10 +32,14 @@ index 26a6ba9..cce41d4 100644
 +        return cameraAf;
 +    }
 +
++    public boolean getCameraAeLocked() {
++        return cameraAeLocked;
++    }
++
      public boolean getShowTouches() {
          return showTouches;
      }
-@@ -521,6 +532,18 @@ public class Options {
+@@ -521,6 +537,24 @@ public class Options {
                  case "camera_torch":
                      options.cameraTorch = Boolean.parseBoolean(value);
                      break;
@@ -50,18 +55,24 @@ index 26a6ba9..cce41d4 100644
 +                    }
 +                    options.cameraAf = value;
 +                    break;
++                case "camera_ae":
++                    if (!CameraCapture.isValidAe(value)) {
++                        throw new IllegalArgumentException("Unsupported camera_ae value: " + value);
++                    }
++                    options.cameraAeLocked = "lock".equals(value);
++                    break;
                  case "new_display":
                      options.newDisplay = parseNewDisplay(value);
                      break;
 diff --git a/server/src/main/java/com/genymobile/scrcpy/control/ControlMessage.java b/server/src/main/java/com/genymobile/scrcpy/control/ControlMessage.java
-index 777873b..5afe1c0 100644
+index 777873b..769336b 100644
 --- a/server/src/main/java/com/genymobile/scrcpy/control/ControlMessage.java
 +++ b/server/src/main/java/com/genymobile/scrcpy/control/ControlMessage.java
 @@ -30,6 +30,8 @@ public final class ControlMessage {
      public static final int TYPE_CAMERA_ZOOM_OUT = 20;
      public static final int TYPE_RESIZE_DISPLAY = 21;
      public static final int TYPE_SCAN_FILE = 22;
-+    // Android USB Camera: white balance and focus, "awb=<value> af=<value>" (see CameraCapture.setControls)
++    // Android USB Camera: camera controls, "awb=<value> af=<value> ae=<value>" (see CameraCapture.setControls)
 +    public static final int TYPE_CAMERA_SET_CONTROLS = 96;
  
      public static final long SEQUENCE_INVALID = 0;
@@ -108,7 +119,7 @@ index 55d6e11..5ebb192 100644
                      // fall through
              }
 diff --git a/server/src/main/java/com/genymobile/scrcpy/video/CameraCapture.java b/server/src/main/java/com/genymobile/scrcpy/video/CameraCapture.java
-index fb52969..5c9dc21 100644
+index fb52969..11e5202 100644
 --- a/server/src/main/java/com/genymobile/scrcpy/video/CameraCapture.java
 +++ b/server/src/main/java/com/genymobile/scrcpy/video/CameraCapture.java
 @@ -25,6 +25,8 @@ import android.hardware.camera2.CameraDevice;
@@ -120,7 +131,7 @@ index fb52969..5c9dc21 100644
  import android.hardware.camera2.params.OutputConfiguration;
  import android.hardware.camera2.params.SessionConfiguration;
  import android.hardware.camera2.params.StreamConfigurationMap;
-@@ -66,6 +68,11 @@ public class CameraCapture extends SurfaceCapture {
+@@ -66,6 +68,12 @@ public class CameraCapture extends SurfaceCapture {
      private final Orientation captureOrientation;
      private final float angle;
      private final boolean initialTorch;
@@ -129,14 +140,16 @@ index fb52969..5c9dc21 100644
 +    // Changed at run time by setControls(); read and written on the camera thread once the camera runs.
 +    private String awb;
 +    private String af;
++    private boolean aeLockedRequested;
      private float zoom;
  
      private VideoConstraints videoConstraints;
-@@ -89,6 +96,18 @@ public class CameraCapture extends SurfaceCapture {
+@@ -89,6 +97,20 @@ public class CameraCapture extends SurfaceCapture {
      private boolean started;
      private CaptureRequest.Builder requestBuilder;
      private CameraCaptureSession currentSession;
 +    private long lockStartNanos;
++    private long aeLockStartNanos; // 0 when there is no startup lock pending
 +    private boolean awbLocked;
 +    private boolean afLocked;
 +    private CameraControls controls; // what this camera supports, read when the first session is configured
@@ -146,17 +159,19 @@ index fb52969..5c9dc21 100644
 +
 +    private static final long LOCK_MIN_NANOS = 1_500_000_000L; // let the 3A start before trusting "converged"
 +    private static final long AWB_LOCK_TIMEOUT_NANOS = 8_000_000_000L;
++    private static final long AE_LOCK_TIMEOUT_NANOS = 5_000_000_000L;
 +    private static final long AF_LOCK_TIMEOUT_NANOS = 5_000_000_000L;
 +    private static final long LIVE_LOCK_DELAY_NANOS = 300_000_000L; // 3A already runs when "lock" is chosen live
  
      public CameraCapture(Options options) {
          this.explicitCameraId = options.getCameraId();
-@@ -103,6 +122,193 @@ public class CameraCapture extends SurfaceCapture {
+@@ -103,6 +125,239 @@ public class CameraCapture extends SurfaceCapture {
          this.angle = options.getAngle();
          this.initialTorch = options.getCameraTorch();
          this.zoom = options.getCameraZoom();
 +        this.awb = options.getCameraAwb();
 +        this.af = options.getCameraAf();
++        this.aeLockedRequested = options.getCameraAeLocked();
 +    }
 +
 +    public static boolean isValidAwb(String value) {
@@ -166,6 +181,10 @@ index fb52969..5c9dc21 100644
 +
 +    public static boolean isValidAf(String value) {
 +        return "continuous".equals(value) || "lock".equals(value) || manualValue(value, 0, 100) >= 0;
++    }
++
++    public static boolean isValidAe(String value) {
++        return "auto".equals(value) || "lock".equals(value);
 +    }
 +
 +    /** The number in "manual:N" when it lies in [min, max], otherwise -1. */
@@ -206,28 +225,34 @@ index fb52969..5c9dc21 100644
 +    }
 +
 +    /**
-+     * Changes white balance and focus while the camera runs, without reconfiguring the session (the video stream goes on).
-+     * {@code text} is "awb=<value> af=<value>" (either may be left out), with the values of the camera_awb and camera_af options.
++     * Changes camera controls while the camera runs without reconfiguring the session.
++     * {@code text} is "awb=<value> af=<value> ae=<value>", using the corresponding startup option values.
++     * Any field may be omitted.
 +     */
 +    public void setControls(String text) {
 +        String newAwb = null;
 +        String newAf = null;
++        Boolean newAeLock = null;
 +        for (String token : text.trim().split("\\s+")) {
 +            if (token.startsWith("awb=") && isValidAwb(token.substring(4))) {
 +                newAwb = token.substring(4);
 +            } else if (token.startsWith("af=") && isValidAf(token.substring(3))) {
 +                newAf = token.substring(3);
++            } else if (token.startsWith("ae=") && isValidAe(token.substring(3))) {
++                newAeLock = "lock".equals(token.substring(3));
 +            } else if (!token.isEmpty()) {
 +                Ln.w("Ignore camera control: " + token);
 +            }
 +        }
 +        final String awbValue = newAwb;
 +        final String afValue = newAf;
++        final Boolean aeLockValue = newAeLock;
 +        cameraHandler.post(() -> {
 +            assertCameraThread();
 +            boolean awbChanged = awbValue != null && !awbValue.equals(awb);
 +            boolean afChanged = afValue != null && !afValue.equals(af);
-+            if (!awbChanged && !afChanged) {
++            boolean aeChanged = aeLockValue != null && aeLockValue != aeLockedRequested;
++            if (!awbChanged && !afChanged && !aeChanged) {
 +                return;
 +            }
 +            if (awbChanged) {
@@ -236,8 +261,18 @@ index fb52969..5c9dc21 100644
 +            if (afChanged) {
 +                af = afValue;
 +            }
++            if (aeChanged) {
++                aeLockedRequested = aeLockValue;
++            }
 +            if (currentSession == null || requestBuilder == null || highSpeed) {
 +                return; // applied when the session is configured
++            }
++            if (aeChanged && controls.aeLock()) {
++                aeLockStartNanos = 0;
++                setExposureLock(currentSession, aeLockedRequested);
++            }
++            if (!awbChanged && !afChanged) {
++                return;
 +            }
 +            try {
 +                applyControls(currentSession, awbChanged, afChanged, true);
@@ -296,7 +331,20 @@ index fb52969..5c9dc21 100644
 +        lockStartNanos = System.nanoTime() - (live ? LOCK_MIN_NANOS - LIVE_LOCK_DELAY_NANOS : 0);
 +    }
 +
-+    /** Called for every completed frame on the camera thread: locks white balance and focus once they have settled. */
++    /** Updates the existing repeating request. Keep the last working request if the device rejects AE lock. */
++    private void setExposureLock(CameraCaptureSession session, boolean locked) {
++        Boolean previous = requestBuilder.get(CaptureRequest.CONTROL_AE_LOCK);
++        try {
++            requestBuilder.set(CaptureRequest.CONTROL_AE_LOCK, locked);
++            setRepeatingRequest(session, requestBuilder.build());
++            Ln.i(locked ? "Lock camera exposure" : "Unlock camera exposure");
++        } catch (CameraAccessException | IllegalStateException | IllegalArgumentException e) {
++            requestBuilder.set(CaptureRequest.CONTROL_AE_LOCK, previous);
++            Ln.w("Could not change the camera exposure lock", e);
++        }
++    }
++
++    /** Applies pending locks after the camera's automatic routines have settled. */
 +    private void checkLocks(CameraCaptureSession session, TotalCaptureResult result) {
 +        if (session != currentSession || requestBuilder == null || highSpeed) {
 +            return;
@@ -305,6 +353,18 @@ index fb52969..5c9dc21 100644
 +            gainsLogNanos = 0;
 +            Ln.d("Camera white balance gains: " + result.get(CaptureResult.COLOR_CORRECTION_GAINS) + ", AWB state "
 +                    + result.get(CaptureResult.CONTROL_AWB_STATE));
++        }
++        if (aeLockStartNanos != 0) {
++            long elapsed = System.nanoTime() - aeLockStartNanos;
++            if (elapsed >= LOCK_MIN_NANOS) {
++                Integer state = result.get(CaptureResult.CONTROL_AE_STATE);
++                boolean settled = state != null && (state == CaptureResult.CONTROL_AE_STATE_CONVERGED
++                        || state == CaptureResult.CONTROL_AE_STATE_FLASH_REQUIRED);
++                if (settled || elapsed > AE_LOCK_TIMEOUT_NANOS) {
++                    aeLockStartNanos = 0;
++                    setExposureLock(session, true);
++                }
++            }
 +        }
 +        boolean wantAwb = "lock".equals(awb) && !awbLocked && controls.awbLock();
 +        boolean wantAf = "lock".equals(af) && !afLocked && controls.continuousFocus();
@@ -345,18 +405,18 @@ index fb52969..5c9dc21 100644
      }
  
      @Override
-@@ -306,6 +512,10 @@ public class CameraCapture extends SurfaceCapture {
+@@ -306,6 +561,10 @@ public class CameraCapture extends SurfaceCapture {
                  try {
                      CameraCharacteristics characteristics = cameraManager.getCameraCharacteristics(cameraId);
                      zoomRange = characteristics.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE);
 +                    if (controls == null) {
-+                        controls = new CameraControls(characteristics);
++                        controls = new CameraControls(characteristics, highSpeed);
 +                        Ln.i("acam-caps: " + controls.describe());
 +                    }
                  } catch (CameraAccessException e) {
                      Ln.w("Could not get camera characteristics");
                  }
-@@ -326,10 +536,18 @@ public class CameraCapture extends SurfaceCapture {
+@@ -326,10 +585,19 @@ public class CameraCapture extends SurfaceCapture {
                          Ln.i("Set camera zoom: " + zoom);
                          requestBuilder.set(CaptureRequest.CONTROL_ZOOM_RATIO, zoom);
                      }
@@ -370,6 +430,7 @@ index fb52969..5c9dc21 100644
 +                    if (!highSpeed) {
 +                        applyControls(session, true, true, false);
 +                    }
++                    aeLockStartNanos = aeLockedRequested && controls.aeLock() ? System.nanoTime() : 0;
 +                    currentSession = session;
                      CaptureRequest request = requestBuilder.build();
                      setRepeatingRequest(session, request);
@@ -377,7 +438,7 @@ index fb52969..5c9dc21 100644
                  } catch (CameraAccessException e) {
                      Ln.e("Camera error", e);
                      disconnected.set(true);
-@@ -457,6 +675,11 @@ public class CameraCapture extends SurfaceCapture {
+@@ -457,6 +725,11 @@ public class CameraCapture extends SurfaceCapture {
                  // Called for each frame captured, do nothing
              }
  
@@ -391,10 +452,10 @@ index fb52969..5c9dc21 100644
                  Ln.w("Camera capture failed: frame " + failure.getFrameNumber());
 diff --git a/server/src/main/java/com/genymobile/scrcpy/video/CameraControls.java b/server/src/main/java/com/genymobile/scrcpy/video/CameraControls.java
 new file mode 100644
-index 0000000..ed23cb8
+index 0000000..dc11d48
 --- /dev/null
 +++ b/server/src/main/java/com/genymobile/scrcpy/video/CameraControls.java
-@@ -0,0 +1,382 @@
+@@ -0,0 +1,390 @@
 +package com.genymobile.scrcpy.video;
 +
 +import com.genymobile.scrcpy.util.Ln;
@@ -440,6 +501,7 @@ index 0000000..ed23cb8
 +
 +    private final int[] awbModes;
 +    private final boolean awbLock;
++    private final boolean aeLock;
 +    private final boolean continuousFocus;
 +    private final float minFocusDiopters; // > 0 when the lens can be focused manually
 +    private final boolean cct;
@@ -459,6 +521,7 @@ index 0000000..ed23cb8
 +    private CameraControls() {
 +        awbModes = new int[0];
 +        awbLock = false;
++        aeLock = false;
 +        continuousFocus = false;
 +        minFocusDiopters = 0;
 +        cct = false;
@@ -468,10 +531,11 @@ index 0000000..ed23cb8
 +        cm1 = cm2 = cc1 = cc2 = fm1 = fm2 = null;
 +    }
 +
-+    CameraControls(CameraCharacteristics c) {
++    CameraControls(CameraCharacteristics c, boolean highSpeed) {
 +        int[] modes = c.get(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES);
 +        awbModes = modes != null ? modes : new int[0];
 +        awbLock = Boolean.TRUE.equals(c.get(CameraCharacteristics.CONTROL_AWB_LOCK_AVAILABLE));
++        aeLock = !highSpeed && Boolean.TRUE.equals(c.get(CameraCharacteristics.CONTROL_AE_LOCK_AVAILABLE));
 +        int[] afModes = c.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
 +        continuousFocus = contains(afModes, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
 +                || contains(afModes, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
@@ -539,6 +603,10 @@ index 0000000..ed23cb8
 +
 +    boolean awbLock() {
 +        return awbLock;
++    }
++
++    boolean aeLock() {
++        return aeLock;
 +    }
 +
 +    boolean continuousFocus() {
@@ -634,7 +702,8 @@ index 0000000..ed23cb8
 +            Ln.d(String.format(Locale.ROOT, "Manual white balance gains: 2856 K R %.3f B %.3f, 6500 K R %.3f B %.3f", a[0][0], a[0][2], d[0][0],
 +                    d[0][2]));
 +        }
-+        return String.format(Locale.ROOT, "awb=%s kelvin=%d-%d af=%s focus=%.2f", awb, minKelvin, maxKelvin, af, minFocusDiopters);
++        return String.format(Locale.ROOT, "awb=%s kelvin=%d-%d af=%s focus=%.2f ae=%s", awb, minKelvin, maxKelvin, af, minFocusDiopters,
++                aeLock ? "auto,lock" : "auto");
 +    }
 +
 +    // ---- colour math ----
