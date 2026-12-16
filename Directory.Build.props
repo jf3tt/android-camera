@@ -7,7 +7,7 @@
     <Deterministic>true</Deterministic>
     <Authors>jf3tt</Authors>
     <Product>Android USB Camera</Product>
-    <Version>0.7.0</Version>
+    <Version>0.7.1</Version>
     <NuGetAudit>false</NuGetAudit>
   </PropertyGroup>
 </Project>
