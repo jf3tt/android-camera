@@ -1,10 +1,13 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      package:
+        description: Also publish the self-contained app and build a test Setup.exe artifact
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -24,7 +27,7 @@ defaults:
 
 jobs:
   build:
-    name: Build, test and publish
+    name: Build and test
     # The only runner is a self-hosted machine, so code from a fork must never reach it: pull requests from
     # forks skip this job. (A fork can edit this file in its pull request, so the repository setting
     # "Require approval for all external contributors" is the actual barrier; see SECURITY.md.)
@@ -59,49 +62,47 @@ jobs:
       - name: Test
         run: dotnet test AndroidCamera.sln -c Release --no-build --logger "trx;LogFileName=test-results.trx"
 
-      - name: Publish (self-contained, x64)
-        run: dotnet publish src/AndroidCamera.App -c Release -r win-x64 -o artifacts/publish
+      # On-demand self-contained publish and test installer (workflow_dispatch with package=true).
+      # Authoritative release packaging runs in release.yml on v* tags.
+      - name: Version for CI package
+        id: version
+        if: github.event_name == 'workflow_dispatch' && inputs.package
+        shell: powershell
+        run: |
+          $version = ([xml](Get-Content Directory.Build.props)).Project.PropertyGroup.Version + "-ci." + $env:GITHUB_SHA.Substring(0, 7)
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "version=$version"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "artifact=AndroidCamera-win-x64-$($env:GITHUB_SHA.Substring(0, 7))"
 
-      # Test build of the installer from the same folder (not released): pinned Inno Setup, checksum-verified,
-      # installed for the runner's limited user. Version <Directory.Build.props>-ci.<commit>.
+      - name: Publish and zip
+        if: github.event_name == 'workflow_dispatch' && inputs.package
+        shell: powershell
+        run: ./scripts/publish.ps1 -Version "${{ steps.version.outputs.version }}"
+
+      # Pinned Inno Setup, checksum-verified, installed for the runner's limited user.
       - name: Install Inno Setup
         id: inno
+        if: github.event_name == 'workflow_dispatch' && inputs.package
         shell: powershell
         run: |
           $iscc = ./scripts/install-inno-setup.ps1 | Select-Object -Last 1
           Add-Content -Path $env:GITHUB_OUTPUT -Value "dir=$(Split-Path $iscc)"
 
       - name: Build the installer
+        if: github.event_name == 'workflow_dispatch' && inputs.package
         shell: powershell
-        run: |
-          $version = ([xml](Get-Content Directory.Build.props)).Project.PropertyGroup.Version + "-ci." + $env:GITHUB_SHA.Substring(0, 7)
-          ./scripts/build-installer.ps1 -SkipPublish -Version $version -InnoSetupDir "${{ steps.inno.outputs.dir }}"
-
-      - name: Package
-        shell: powershell
-        run: |
-          Copy-Item README.md artifacts/publish/
-          $hash = (Get-FileHash artifacts/publish/AndroidCamera.exe -Algorithm SHA256).Hash
-          "$hash  AndroidCamera.exe" | Set-Content artifacts/publish/AndroidCamera.exe.sha256
-
-      - name: Name the artifact
-        id: name
-        shell: powershell
-        run: Add-Content -Path $env:GITHUB_OUTPUT -Value "artifact=AndroidCamera-win-x64-$($env:GITHUB_SHA.Substring(0, 7))"
+        run: ./scripts/build-installer.ps1 -SkipPublish -Version "${{ steps.version.outputs.version }}" -InnoSetupDir "${{ steps.inno.outputs.dir }}"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: github.event_name == 'workflow_dispatch' && inputs.package
         with:
-          name: ${{ steps.name.outputs.artifact }}
-          path: artifacts/publish/
+          name: ${{ steps.version.outputs.artifact }}
+          path: |
+            artifacts/AndroidCamera-${{ steps.version.outputs.version }}-win-x64.zip
+            artifacts/AndroidCamera-${{ steps.version.outputs.version }}-win-x64.zip.sha256
+            artifacts/AndroidCamera-${{ steps.version.outputs.version }}-win-x64-setup.exe
+            artifacts/AndroidCamera-${{ steps.version.outputs.version }}-win-x64-setup.exe.sha256
           if-no-files-found: error
-          retention-days: 30
-
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: ${{ steps.name.outputs.artifact }}-setup
-          path: artifacts/*-setup.exe*
-          if-no-files-found: error
-          retention-days: 30
+          retention-days: 14
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()

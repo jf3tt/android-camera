@@ -32,9 +32,10 @@ jobs:
   release:
     name: Build and release
     runs-on: [self-hosted, windows-acam]
-    # Only this job creates the release.
+    # Only this job creates the release and updates gh-pages release metadata.
     permissions:
       contents: write
+      pages: write
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -132,7 +133,90 @@ jobs:
             gh release upload $env:TAG @files --clobber
             if ($LASTEXITCODE -ne 0) { throw "gh release upload failed" }
             gh release edit $env:TAG --title "Android USB Camera $env:VERSION" --notes-file release-notes.md
+          } elseif ($env:VERSION -match '-') {
+            gh release create $env:TAG @files --verify-tag --title "Android USB Camera $env:VERSION" --notes-file release-notes.md --prerelease
           } else {
             gh release create $env:TAG @files --verify-tag --title "Android USB Camera $env:VERSION" --notes-file release-notes.md --latest
           }
           if ($LASTEXITCODE -ne 0) { throw "gh release failed" }
+
+      - name: Update gh-pages release metadata
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if ($env:VERSION -match '-') {
+            Write-Host "Skipping gh-pages metadata update for pre-release $env:TAG."
+            exit 0
+          }
+          $latestJson = gh release view --repo $env:GITHUB_REPOSITORY --json tagName,publishedAt
+          if ($LASTEXITCODE -ne 0) { throw "gh release view failed" }
+          $latest = $latestJson | ConvertFrom-Json
+          if ($latest.tagName -ne $env:TAG) {
+            Write-Host "Skipping gh-pages metadata update: latest release is $($latest.tagName), not $env:TAG."
+            exit 0
+          }
+          $publishedAt = if ($latest.publishedAt -is [datetime]) { $latest.publishedAt.ToUniversalTime().ToString("o") } else { [string]$latest.publishedAt }
+
+          $setupSize = (Get-Item "artifacts/AndroidCamera-$env:VERSION-win-x64-setup.exe").Length
+          $repoUrl = "$($env:GITHUB_SERVER_URL)/$($env:GITHUB_REPOSITORY).git"
+          $pagesDir = Join-Path $env:RUNNER_TEMP ("gh-pages-" + [guid]::NewGuid())
+
+          function Invoke-Git([string[]]$GitArgs, [int[]]$AllowedExitCodes = @(0)) {
+            $prev = $ErrorActionPreference
+            $ErrorActionPreference = 'Continue'
+            try {
+              & git -c credential.helper= @GitArgs
+              $script:LastGitExitCode = $LASTEXITCODE
+            } finally {
+              $ErrorActionPreference = $prev
+            }
+            if ($AllowedExitCodes -notcontains $script:LastGitExitCode) {
+              throw "git command failed with exit code $script:LastGitExitCode"
+            }
+          }
+
+          $basic = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("x-access-token:$env:GH_TOKEN"))
+          $env:GIT_CONFIG_COUNT = "1"
+          $env:GIT_CONFIG_KEY_0 = "http.$($env:GITHUB_SERVER_URL)/.extraheader"
+          $env:GIT_CONFIG_VALUE_0 = "AUTHORIZATION: basic $basic"
+          $env:GIT_TERMINAL_PROMPT = "0"
+          try {
+            Invoke-Git @("ls-remote", "--exit-code", "--heads", $repoUrl, "gh-pages") @(0, 2)
+            if ($script:LastGitExitCode -eq 2) {
+              Write-Host "No gh-pages branch found; skipping site metadata update."
+              exit 0
+            }
+
+            Invoke-Git @("clone", "--quiet", "--branch", "gh-pages", "--single-branch", "--depth", "1", $repoUrl, $pagesDir)
+            $indexPath = Join-Path $pagesDir "index.html"
+            ./scripts/update-gh-pages.ps1 `
+              -IndexPath $indexPath `
+              -Version $env:VERSION `
+              -Tag $env:TAG `
+              -SetupSizeBytes $setupSize `
+              -ReleaseDate $publishedAt `
+              -Repository $env:GITHUB_REPOSITORY
+
+            Invoke-Git @("-C", $pagesDir, "diff", "--quiet", "--", "index.html") @(0, 1)
+            if ($script:LastGitExitCode -eq 0) {
+              Write-Host "gh-pages index.html is already up to date for $env:TAG."
+              exit 0
+            }
+
+            Invoke-Git @("-C", $pagesDir, "config", "user.name", "github-actions[bot]")
+            Invoke-Git @("-C", $pagesDir, "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com")
+            Invoke-Git @("-C", $pagesDir, "add", "--", "index.html")
+            Invoke-Git @("-C", $pagesDir, "commit", "-m", "Update site metadata for $env:TAG")
+            Invoke-Git @("-C", $pagesDir, "push", "--quiet", "origin", "HEAD:gh-pages")
+          } finally {
+            Remove-Item Env:GIT_CONFIG_COUNT, Env:GIT_CONFIG_KEY_0, Env:GIT_CONFIG_VALUE_0, Env:GIT_TERMINAL_PROMPT -ErrorAction SilentlyContinue
+            if (Test-Path $pagesDir) { Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $pagesDir }
+          }
+
+          # Commits pushed with GITHUB_TOKEN may not auto-trigger legacy Pages builds; request one explicitly.
+          cmd /c "gh api --method POST repos/%GITHUB_REPOSITORY%/pages/builds >nul 2>&1"
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "::warning::Updated gh-pages commit, but requesting a GitHub Pages build returned exit code $LASTEXITCODE."
+          }

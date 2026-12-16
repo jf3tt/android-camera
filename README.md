@@ -124,18 +124,15 @@ anywhere. Register the camera source once as described below, then run `AndroidC
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on pushes to main and on pull requests on the maintainer's self-hosted Windows runner (labels `self-hosted, windows-acam`; it needs the Visual Studio C++ x64 tools and a Windows 11 SDK, the workflow installs the .NET SDK):
-fetch scrcpy, restore, build, test and `dotnet publish`; the published folder is uploaded as the
-artifact `AndroidCamera-win-x64-<commit>` (kept 30 days) together with a SHA-256 file. It also builds a test installer
-`AndroidCamera-<version>-ci.<commit>-win-x64-setup.exe` (artifact `AndroidCamera-win-x64-<commit>-setup`).
+`.github/workflows/ci.yml` runs on pull requests (and on demand via `workflow_dispatch`) on the maintainer's self-hosted Windows runner (labels `self-hosted, windows-acam`; it needs the Visual Studio C++ x64 tools and a Windows 11 SDK, the workflow installs the .NET SDK):
+fetch scrcpy, restore, build, test and upload `test-results.trx`. Self-contained publishing and the test installer build are skipped on normal pull requests to avoid duplicate heavy builds, and can be requested on demand via `workflow_dispatch` (`package: true`).
 Pull requests from forks do not run on that runner: a maintainer builds and tests them (see [CONTRIBUTING.md](CONTRIBUTING.md)).
-The workflows have read-only permissions (only the release job may write), use no secrets and pin every action to a commit.
+The workflows have read-only default permissions (only the release job may write), use no secrets and pin every action to a commit.
 
-`.github/workflows/release.yml` runs when a `v*` tag is pushed (or manually for an existing tag): the same
-build and tests on that runner, then `scripts/publish.ps1 -Version <tag>` and a GitHub Release with
+`.github/workflows/release.yml` is the single authoritative release build and runs when a `v*` tag is pushed (or manually for an existing tag):
+build and test on that runner, `scripts/publish.ps1 -Version <tag>`, `scripts/build-installer.ps1` (installing Inno Setup per user with `scripts/install-inno-setup.ps1`, no administrator rights), publish the GitHub Release with
 `AndroidCamera-<version>-win-x64.zip`, `AndroidCamera-<version>-win-x64-setup.exe`, their `.sha256` files and the notes
-from `docs/release-notes/<tag>.md`. Both workflows install Inno Setup on the runner with `scripts/install-inno-setup.ps1`
-(per user, no administrator rights).
+from `docs/release-notes/<tag>.md`, and—for stable latest releases—automatically update the static release metadata (version, date, download URLs and installer size) in `gh-pages`'s `index.html` via `scripts/update-gh-pages.ps1` without touching screenshots or other site assets.
 
 `ffmpeg.exe` is not part of the artifact; see the runtime requirements. The tests that need it
 (real H.264 decoding) skip themselves without it, as the Media Foundation ones do on a machine with no decoder.
