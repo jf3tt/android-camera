@@ -238,13 +238,19 @@ Without the variable the app behaves as usual.
 - Phone card: model, Android version, battery and temperature (warning from 42 °C).
 - Camera list read from the phone (`scrcpy --list-camera-sizes`), with a warning
   when the chosen camera does not offer the selected size or frame rate.
-- Controls panel to the right of the preview (the **Controls** button shows or hides it), in five
+- Controls panel to the right of the preview (the **Controls** button shows or hides it), in six
   collapsible sections that follow the path of the picture:
   - *Source*: the device (Android over USB, iPhone over USB or Wi-Fi), the iPhone stream address,
     and the Android phone camera.
   - *Video quality*: resolution, frame rate and bitrate (Android).
   - *Phone camera* (Android): white balance and focus.
   - *Picture*: digital zoom, mirror, brightness, contrast and saturation.
+  - *Auto framing*: **Keep me in frame** finds the faces in view and smoothly zooms and pans so the
+    people stay centred, with **Framing** (wide to close), **Follow speed** and **Maximum zoom**
+    (1.2× to 3×, default 2×). It works on top of the digital zoom (the two multiply), keeps the output
+    size and shape, never shows anything outside the picture, and returns to the whole picture when
+    nobody has been seen for a few seconds. Faces are found offline on the CPU about 8 times a second
+    (less when the PC is busy), in every source and application. Off by default; settings are saved.
   - *Background*: turn on **Blur background** and adjust **Blur strength** while streaming. An offline
     person mask keeps the subject sharp in the preview and virtual camera. Blur defaults to off and both settings are saved.
 
@@ -294,6 +300,7 @@ replaced:
 | `IFrameSource` | `DeviceSource` → `AndroidSource` (adb + scrcpy server) or `IPhoneSource` (MJPEG/RTSP, optionally through `UsbMuxTunnel`) |
 | `IPreferencesPersistence`, `IPreferencesStore`, `ICredentialProtector` | settings file + autostart entry, DPAPI |
 | `IAndroidTools` (adb, scrcpy listings) | `AdbClient` |
+| `IPersonSegmenter` (background blur), `IFaceDetector` (auto framing) | `SelfieSegmenter`, `FaceDetector` (ONNX Runtime on the CPU) |
 
 **Threading.** The UI thread never waits for a phone: `CameraSession` receives monitor updates on a
 background thread and posts them to the UI thread through `IUiDispatcher`; the preview is pulled at

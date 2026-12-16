@@ -9,6 +9,7 @@
 *.zip    binary
 *.ico    binary
 *.exe    binary
+*.onnx   binary
 third_party/scrcpy/scrcpy-server binary
 
 # Kept byte-for-byte: the patch must keep the CRLF line endings of the

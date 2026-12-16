@@ -94,9 +94,11 @@ public partial class App : Microsoft.UI.Xaml.Application
         {
             var prefs = sp.GetRequiredService<IPreferencesStore>().Load();
             prefs = prefs with { Autostart = sp.GetRequiredService<AutostartRegistration>().IsEnabled() }; // the registry is the source of truth
-            return new CameraController(sp.GetRequiredService<IFrameSource>(), sp.GetRequiredService<IFrameSinkFactory>(),
+            var camera = new CameraController(sp.GetRequiredService<IFrameSource>(), sp.GetRequiredService<IFrameSinkFactory>(),
                 sp.GetRequiredService<IPreferencesPersistence>(), sp.GetRequiredService<CameraTiming>(), prefs, sp.GetRequiredService<ILogger<CameraController>>(),
                 () => new SelfieSegmenter(sp.GetRequiredService<ILogger<SelfieSegmenter>>()));
+            camera.CreateFaceDetector = () => new FaceDetector();
+            return camera;
         });
         services.AddSingleton(sp =>
         {
@@ -111,6 +113,7 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddSingleton<CameraViewModel>();
         services.AddSingleton<SettingsViewModel>();
         services.AddSingleton<PictureViewModel>();
+        services.AddSingleton<AutoFramingViewModel>();
         services.AddSingleton<StreamViewModel>();
         services.AddSingleton<ShellService>();
         services.AddUpdates(s);

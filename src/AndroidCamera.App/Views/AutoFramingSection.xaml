@@ -1,0 +1,51 @@
+<UserControl
+    x:Class="AndroidCamera.App.Views.AutoFramingSection"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel Spacing="4">
+        <InfoBar Severity="Warning" IsOpen="{x:Bind Framing.ShowFailure, Mode=TwoWay}" IsClosable="True" Margin="0,0,0,4"
+                 Title="Auto framing turned off" Message="{x:Bind Framing.FailureText, Mode=OneWay}" />
+        <InfoBar Severity="Error" IsOpen="{x:Bind Framing.HasError, Mode=OneWay}" IsClosable="False" Margin="0,0,0,4"
+                 Title="Not saved" Message="{x:Bind Framing.Error, Mode=OneWay}" />
+        <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="Keep me in frame" VerticalAlignment="Center" />
+            <ToggleSwitch Grid.Column="1" IsOn="{x:Bind Framing.IsOn, Mode=TwoWay}" OnContent="" OffContent=""
+                          MinWidth="0" Margin="0,0,-12,0" AutomationProperties.Name="Auto framing" />
+        </Grid>
+        <TextBlock Text="Finds your face, then zooms and pans so you stay centred in the picture."
+                   Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        <TextBlock Text="{x:Bind Framing.StatusText, Mode=OneWay}" Visibility="{x:Bind Framing.HasStatus, Mode=OneWay}"
+                   Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Margin="0,2,0,0"
+                   AutomationProperties.LiveSetting="Polite" />
+
+        <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+            <TextBlock Text="Framing" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="{x:Bind Framing.TightnessText, Mode=OneWay}" VerticalAlignment="Center"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        </Grid>
+        <Slider Minimum="0" Maximum="100" StepFrequency="1" SmallChange="5" LargeChange="20"
+                Value="{x:Bind Framing.Tightness, Mode=TwoWay}" IsEnabled="{x:Bind Framing.IsOn, Mode=OneWay}"
+                AutomationProperties.Name="Framing, from wide to close" ToolTipService.ToolTip="Wide leaves more room around you; close fills the picture" />
+
+        <Grid ColumnDefinitions="*,Auto" Margin="0,4,0,0">
+            <TextBlock Text="Follow speed" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="{x:Bind Framing.SpeedText, Mode=OneWay}" VerticalAlignment="Center"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        </Grid>
+        <Slider Minimum="0" Maximum="100" StepFrequency="1" SmallChange="5" LargeChange="20"
+                Value="{x:Bind Framing.Speed, Mode=TwoWay}" IsEnabled="{x:Bind Framing.IsOn, Mode=OneWay}"
+                AutomationProperties.Name="Follow speed, from smooth to quick" />
+
+        <Grid ColumnDefinitions="*,Auto" Margin="0,4,0,0">
+            <TextBlock Text="Maximum zoom" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="{x:Bind Framing.MaxZoomText, Mode=OneWay}" VerticalAlignment="Center"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        </Grid>
+        <Slider Minimum="120" Maximum="300" StepFrequency="10" SmallChange="10" LargeChange="50"
+                Value="{x:Bind Framing.MaxZoom, Mode=TwoWay}" IsEnabled="{x:Bind Framing.IsOn, Mode=OneWay}"
+                AutomationProperties.Name="Maximum zoom" />
+        <TextBlock Text="{x:Bind Framing.ZoomNote, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+    </StackPanel>
+</UserControl>

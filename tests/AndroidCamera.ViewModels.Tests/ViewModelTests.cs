@@ -441,8 +441,8 @@ public class CameraPanelTests
         Assert.True(vm.IsAndroid);
 
         h.Session.Start();
-        await Harness.Eventually(() => vm.CapabilitiesKnown, "capabilities");
-        Assert.Equal(WhiteBalanceChoice.All.Count, vm.WhiteBalanceOptions.Count);
+        // The capabilities are known a moment before the lists are rebuilt (on the stream's thread in this harness).
+        await Harness.Eventually(() => vm.CapabilitiesKnown && vm.WhiteBalanceOptions.Count == WhiteBalanceChoice.All.Count, "capabilities");
         Assert.Equal(3, vm.FocusOptions.Count);
         Assert.Equal(0, vm.WhiteBalanceIndex); // Automatic
         Assert.True(vm.HasFocus);
