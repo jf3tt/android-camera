@@ -34,6 +34,7 @@ public sealed partial class CameraSession : IAsyncDisposable
         _monitor.Updated += OnMonitorUpdated;
         _camera.CapabilitiesChanged += OnCapabilitiesChanged;
         _camera.BlurFailed += OnBlurFailed;
+        _camera.StabilizationFailed += OnStabilizationFailed;
     }
 
     /// <summary>What the phone camera supports, once a stream has reported it.</summary>
@@ -79,6 +80,11 @@ public sealed partial class CameraSession : IAsyncDisposable
 
     private void OnBlurFailed(string reason) => _ui.Post(() => BlurFailed?.Invoke(reason));
 
+    /// <summary>Raised on the UI thread when image stabilization failed.</summary>
+    public event Action<string>? StabilizationFailed;
+
+    private void OnStabilizationFailed(string reason) => _ui.Post(() => StabilizationFailed?.Invoke(reason));
+
     public void Begin()
     {
         _phone.Start();
@@ -120,6 +126,7 @@ public sealed partial class CameraSession : IAsyncDisposable
     {
         _notices.FellBackToFFmpeg -= OnFellBack;
         _camera.BlurFailed -= OnBlurFailed;
+        _camera.StabilizationFailed -= OnStabilizationFailed;
         _camera.CapabilitiesChanged -= OnCapabilitiesChanged;
         _monitor.Updated -= OnMonitorUpdated;
         await _monitor.DisposeAsync().ConfigureAwait(false); // stops pushing before the UI goes away

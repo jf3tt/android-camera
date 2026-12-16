@@ -437,9 +437,9 @@ public class AutoFramingTests
         var errors = new List<string>();
         var framing = new AutoFraming(Size, () => detector, NullLogger.Instance, errors.Add);
         var frame = Frame();
-        Assert.Equal(frame, framing.Process(frame, On).ToArray()); // nothing found yet: unchanged
+        Assert.True(framing.GetCrop(frame, On).IsFull(Size)); // nothing found yet: unchanged
         var limit = DateTime.UtcNow.AddSeconds(5);
-        while (framing.Process(frame, On).SequenceEqual(frame) || framing.Status.Zoom < 1.2)
+        while (framing.GetCrop(frame, On).IsFull(Size) || framing.Status.Zoom < 1.2)
         {
             Assert.True(DateTime.UtcNow < limit, "expected a crop");
             await Task.Delay(5);
@@ -450,7 +450,7 @@ public class AutoFramingTests
 
         var off = On with { AutoFraming = false };
         limit = DateTime.UtcNow.AddSeconds(10);
-        while (!framing.Process(frame, off).SequenceEqual(frame))
+        while (!framing.GetCrop(frame, off).IsFull(Size))
         {
             Assert.True(DateTime.UtcNow < limit, "expected the whole picture again");
             await Task.Delay(5);
@@ -471,12 +471,12 @@ public class AutoFramingTests
         var limit = DateTime.UtcNow.AddSeconds(5);
         while (true)
         {
-            Assert.Equal(frame, framing.Process(frame, On).ToArray());
+            Assert.True(framing.GetCrop(frame, On).IsFull(Size));
             lock (errors) if (errors.Count > 0) break;
             Assert.True(DateTime.UtcNow < limit, "expected an error");
             await Task.Delay(5);
         }
-        for (int i = 0; i < 20; i++) Assert.Equal(frame, framing.Process(frame, On).ToArray());
+        for (int i = 0; i < 20; i++) Assert.True(framing.GetCrop(frame, On).IsFull(Size));
         Assert.Equal(["model broke"], errors);
         Assert.Equal(1, detector.Calls);
         Assert.False(framing.Status.Active);
@@ -492,7 +492,7 @@ public class AutoFramingTests
         var limit = DateTime.UtcNow.AddSeconds(5);
         while (true)
         {
-            Assert.Equal(frame, framing.Process(frame, On).ToArray());
+            Assert.True(framing.GetCrop(frame, On).IsFull(Size));
             lock (errors) if (errors.Count > 0) break;
             Assert.True(DateTime.UtcNow < limit, "expected an error");
             await Task.Delay(5);

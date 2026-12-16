@@ -31,9 +31,15 @@ public sealed partial class CameraViewModel : ObservableObject
             NoticeText = "Background blur failed and was turned off so streaming can continue. " + reason;
             ShowNotice = true;
         };
+        session.StabilizationFailed += reason =>
+        {
+            NoticeTitle = "Image stabilization turned off";
+            NoticeText = "Streaming continues. " + reason;
+            ShowNotice = true;
+        };
     }
 
-    /// <summary>A non-blocking message (decoder switched or background blur turned off); closed by the user.</summary>
+    /// <summary>A non-blocking message about a stream or picture change, closed by the user.</summary>
     [ObservableProperty] private bool _showNotice;
     [ObservableProperty] private string _noticeTitle = "Decoder switched";
     [ObservableProperty] private string _noticeText = "";
