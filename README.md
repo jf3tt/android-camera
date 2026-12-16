@@ -240,7 +240,10 @@ Without the variable the app behaves as usual.
     and the Android phone camera.
   - *Video quality*: resolution, frame rate and bitrate (Android).
   - *Phone camera* (Android): white balance and focus.
-  - *Picture*: digital zoom, mirror, brightness, contrast and saturation.
+  - *Picture*: digital zoom, mirror, brightness, contrast and saturation. **Image stabilization**
+    reduces brief camera shake from desk bumps or tripod movement in the preview and virtual camera.
+    It uses a small crop, works alongside auto framing, and can be toggled while streaming.
+    It is off by default and the app saves the setting.
   - *Auto framing*: **Keep me in frame** finds the faces in view and smoothly zooms and pans so the
     people stay centred, with **Framing** (wide to close), **Follow speed** and **Maximum zoom**
     (1.2× to 3×, default 2×). It works on top of the digital zoom (the two multiply), keeps the output
