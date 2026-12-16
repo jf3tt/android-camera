@@ -22,6 +22,7 @@ internal sealed class BackgroundBlur : IAsyncDisposable
     private readonly float[] _rgb = new float[3 * Pixels];
     private readonly float[] _prediction = new float[Pixels];
     private readonly byte[] _lowMask = new byte[Pixels];
+    private readonly byte[] _smoothMask = new byte[Pixels];
     private readonly BilinearScale _scale;
     private readonly BlurCompositor _compositor;
     private readonly object _lifecycleGate = new();
@@ -165,6 +166,7 @@ internal sealed class BackgroundBlur : IAsyncDisposable
                 float p = _prediction[i];
                 _lowMask[i] = float.IsFinite(p) ? (byte)Math.Clamp(p * 255f + 0.5f, 0f, 255f) : (byte)0;
             }
+            SmoothMask(_lowMask, _smoothMask, MaskWidth, MaskHeight);
             _scale.Resize(_lowMask, _back, 1);
             return true;
         }
@@ -205,6 +207,29 @@ internal sealed class BackgroundBlur : IAsyncDisposable
         if (rgb.Length < 3 * Pixels)
             throw new ArgumentException($"Expected at least {3 * Pixels} RGB floats, got {rgb.Length}.", nameof(rgb));
 
+        if (size.Width >= 2 * MaskWidth && size.Height >= 2 * MaskHeight)
+        {
+            const float inv = 1f / (4f * 255f);
+            for (int y = 0; y < MaskHeight; y++)
+            {
+                int y0 = (int)((4L * y + 1) * size.Height / (4L * MaskHeight));
+                int y1 = Math.Min(size.Height - 1, (int)((4L * y + 3) * size.Height / (4L * MaskHeight)));
+                int row0 = y0 * size.Width, row1 = y1 * size.Width;
+                for (int x = 0; x < MaskWidth; x++)
+                {
+                    int x0 = (int)((4L * x + 1) * size.Width / (4L * MaskWidth));
+                    int x1 = Math.Min(size.Width - 1, (int)((4L * x + 3) * size.Width / (4L * MaskWidth)));
+                    int i00 = 3 * (row0 + x0), i01 = 3 * (row0 + x1);
+                    int i10 = 3 * (row1 + x0), i11 = 3 * (row1 + x1);
+                    int pixel = y * MaskWidth + x;
+                    rgb[pixel] = (frame[i00 + 2] + frame[i01 + 2] + frame[i10 + 2] + frame[i11 + 2]) * inv;
+                    rgb[Pixels + pixel] = (frame[i00 + 1] + frame[i01 + 1] + frame[i10 + 1] + frame[i11 + 1]) * inv;
+                    rgb[2 * Pixels + pixel] = (frame[i00] + frame[i01] + frame[i10] + frame[i11]) * inv;
+                }
+            }
+            return;
+        }
+
         for (int y = 0; y < MaskHeight; y++)
         {
             int srcY = (int)((2L * y + 1) * size.Height / (2L * MaskHeight));
@@ -218,6 +243,28 @@ internal sealed class BackgroundBlur : IAsyncDisposable
                 rgb[Pixels + pixel] = frame[index + 1] / 255f;
                 rgb[2 * Pixels + pixel] = frame[index] / 255f;
             }
+        }
+    }
+
+    /// <summary>Gentle separable [1, 2, 1]/4 Gaussian smoothing on the low-res mask to remove single-pixel stair-stepping before upsampling.</summary>
+    internal static void SmoothMask(byte[] mask, byte[] scratch, int width, int height)
+    {
+        if (width < 2 || height < 2) return;
+        for (int y = 0; y < height; y++)
+        {
+            int row = y * width;
+            scratch[row] = (byte)((3 * mask[row] + mask[row + 1] + 2) >> 2);
+            for (int x = 1; x < width - 1; x++)
+                scratch[row + x] = (byte)((mask[row + x - 1] + 2 * mask[row + x] + mask[row + x + 1] + 2) >> 2);
+            scratch[row + width - 1] = (byte)((mask[row + width - 2] + 3 * mask[row + width - 1] + 2) >> 2);
+        }
+        for (int y = 0; y < height; y++)
+        {
+            int prev = Math.Max(0, y - 1) * width;
+            int curr = y * width;
+            int next = Math.Min(height - 1, y + 1) * width;
+            for (int x = 0; x < width; x++)
+                mask[curr + x] = (byte)((scratch[prev + x] + 2 * scratch[curr + x] + scratch[next + x] + 2) >> 2);
         }
     }
 
