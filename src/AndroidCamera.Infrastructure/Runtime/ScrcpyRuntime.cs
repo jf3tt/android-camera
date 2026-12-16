@@ -28,7 +28,7 @@ public sealed record ScrcpyLocation(string Directory, string Adb)
 
 /// <summary>
 /// Extracts the embedded official scrcpy Windows build, with its server replaced by ours when one is given (third_party/scrcpy:
-/// the same version plus white balance and focus options).
+/// the same version plus phone camera controls).
 /// </summary>
 public sealed class ScrcpyRuntime(Func<Stream> openBundle, ILogger<ScrcpyRuntime> log, Func<Stream>? openServer = null)
 {

@@ -210,7 +210,7 @@ Without the variable the app behaves as usual.
   Media Foundation decodes on the GPU (DXVA through a D3D11 device) and also does the zoom, scaling,
   mirror, brightness, contrast and saturation there; without a usable GPU it decodes in software.
   Late frames are skipped instead of queued.
-- Android white balance and focus, under *Phone camera* on the controls panel. They are set in the phone
+- Android white balance, focus and exposure, under *Phone camera* on the controls panel. They are set in the phone
   camera and change while it streams (no restart; applications keep getting frames). The lists show
   what the phone camera reports it supports once the stream has started:
   - White balance: **Automatic** (default) follows the light all the time; in mixed light (a blue
@@ -224,6 +224,9 @@ Without the variable the app behaves as usual.
   - Focus: **Continuous autofocus** (default), **Autofocus, then locked** (focuses once, then the
     lens stops hunting) and **Manual** (a fixed distance, shown approximately). A fixed-focus
     camera (the Redmi's front camera) shows no focus choice.
+  - Exposure: **Auto** (default) follows changes in light. On supported cameras, **Lock** holds the
+    current exposure so the phone stops adjusting when a monitor brightens or dims. When a stream
+    starts with **Lock** saved, the phone meters the scene before locking. Choose **Auto** to resume metering.
   These are features of our build of the scrcpy server (`third_party/scrcpy`); the app sends them
   over scrcpy's control socket.
 - Live preview with stream statistics (frame rate, bitrate from the phone, uptime).
@@ -256,7 +259,7 @@ Without the variable the app behaves as usual.
 
   *Source* and *Video quality* are set once and start collapsed, with their current values in the
   header; the remaining sections are adjusted during a call and start open. Everything applies right away
-  and is saved. White balance, focus and (with the Media Foundation decoder) the picture change
+  and is saved. White balance, focus, exposure and (with the Media Foundation decoder) the picture change
   without restarting the stream (ffmpeg bakes the picture in at start, so there the stream
   restarts once you stop dragging). The camera, frame rate and bitrate restart the stream; the
   restart keeps the virtual camera, so an application that has it open (Google Meet, Teams, the

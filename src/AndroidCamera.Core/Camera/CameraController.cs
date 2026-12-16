@@ -143,7 +143,7 @@ public sealed partial class CameraController : IAsyncDisposable
     /// <summary>
     /// Validates and persists new settings, then restarts a running stream if a
     /// setting that affects it changed. Picture adjustments reach a decoder that
-    /// follows them live (<see cref="FrameOutput.LivePicture"/>), and white balance and focus
+    /// follows them live (<see cref="FrameOutput.LivePicture"/>), and phone camera controls
     /// a source that changes them live (<see cref="FrameOutput.LiveCameraControls"/>), without a restart.
     /// </summary>
     public Task ApplyAsync(Preferences next) => UpdateAsync(_ => next);
@@ -177,7 +177,7 @@ public sealed partial class CameraController : IAsyncDisposable
                     catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException)
                     {
                         // The stream is ending anyway; restart so the next run starts with these settings.
-                        _log.LogWarning(e, "Could not change the camera white balance or focus live; restarting the stream");
+                        _log.LogWarning(e, "Could not change the phone camera controls live; restarting the stream");
                         Enqueue(RestartAsync);
                     }
                 }
@@ -191,7 +191,7 @@ public sealed partial class CameraController : IAsyncDisposable
     }
 
     /// <summary>
-    /// A change of picture adjustments, white balance or focus needs no restart when the running source follows it
+    /// A change of picture adjustments or phone camera controls needs no restart when the running source follows it
     /// live, or when no source runs right now (the next run starts with the current settings).
     /// </summary>
     private static bool NeedsRestart(Preferences old, Preferences next, FrameOutput? output)
@@ -420,7 +420,7 @@ public sealed partial class CameraController : IAsyncDisposable
             Volatile.Write(ref _output, output);
             try
             {
-                var run = p.WithPanel(Current); // picture, white balance and focus changes applied live since the stream started
+                var run = p.WithPanel(Current); // panel changes applied live since the stream started
                 output.Preferences = run;
                 await _source.RunAsync(run, output, srcCts.Token).ConfigureAwait(false);
             }
@@ -519,14 +519,14 @@ public sealed partial class FrameOutput
     private bool _livePicture;
 
     /// <summary>
-    /// Set by a source that follows white balance and focus changes while it runs, so they need no restart. Such a source
+    /// Set by a source that follows phone camera controls while it runs, so they need no restart. Such a source
     /// sets <see cref="CameraControls"/> once it can send them, and then sends whatever <see cref="Settings"/> holds if it
     /// differs from what it started with (a change made before that is not lost).
     /// </summary>
     public bool LiveCameraControls { get => Volatile.Read(ref _liveCameraControls); set => Volatile.Write(ref _liveCameraControls, value); }
     private bool _liveCameraControls;
 
-    /// <summary>Sends white balance and focus (from the given settings) to the running camera; null while it cannot.</summary>
+    /// <summary>Sends phone camera controls to the running camera; null while it cannot.</summary>
     public Func<Preferences, Task>? CameraControls { get => Volatile.Read(ref _cameraControls); set => Volatile.Write(ref _cameraControls, value); }
     private Func<Preferences, Task>? _cameraControls;
 

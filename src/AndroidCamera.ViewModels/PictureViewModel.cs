@@ -71,7 +71,7 @@ public sealed partial class PictureViewModel : ObservableObject, IDisposable
     public double Color { get => _model.Color; set => Change(nameof(Color), p => p with { Color = Clamp(value, ColorMin, ColorMax) }, nameof(ColorText)); }
     public string ColorText => _model.Color + "%";
 
-    // ---- Camera (Android only): white balance and focus ----
+    // ---- Phone camera (Android only) ----
 
     private static readonly Dictionary<string, string> WhiteBalanceLabels = new()
     {
@@ -94,7 +94,7 @@ public sealed partial class PictureViewModel : ObservableObject, IDisposable
         [FocusChoice.Manual] = "Manual",
     };
 
-    /// <summary>White balance and focus belong to the Android phone camera.</summary>
+    /// <summary>These controls belong to the Android phone camera.</summary>
     public bool IsAndroid => _model.Source == Sources.Android;
 
     /// <summary>The server has reported what this camera supports; until then the lists hold what nearly every camera has.</summary>
@@ -103,6 +103,22 @@ public sealed partial class PictureViewModel : ObservableObject, IDisposable
 
     public ObservableCollection<ChoiceOption> WhiteBalanceOptions { get; } = [];
     public ObservableCollection<ChoiceOption> FocusOptions { get; } = [];
+
+    public bool CanLockExposure => Caps.SupportsExposureLock;
+
+    public int ExposureIndex
+    {
+        get => _model.ExposureLocked ? 1 : 0;
+        set
+        {
+            if (!CanLockExposure || value is < 0 or > 1) return;
+            Change(nameof(ExposureIndex), p => p with { ExposureLocked = value == 1 });
+        }
+    }
+
+    public string ExposureHelp => CapabilitiesKnown && !CanLockExposure
+        ? "Exposure lock is unavailable for this stream."
+        : "Lock holds the current exposure so the camera stops adjusting to changes in light.";
 
     public int WhiteBalanceIndex
     {
@@ -201,7 +217,7 @@ public sealed partial class PictureViewModel : ObservableObject, IDisposable
         foreach (var name in new[]
                  {
                      nameof(CapabilitiesKnown), nameof(WhiteBalanceIndex), nameof(KelvinMin), nameof(KelvinMax), nameof(HasFocus),
-                     nameof(IsFixedFocus), nameof(FocusIndex), nameof(FocusText),
+                     nameof(IsFixedFocus), nameof(FocusIndex), nameof(FocusText), nameof(CanLockExposure), nameof(ExposureHelp),
                  })
             OnPropertyChanged(name);
     }

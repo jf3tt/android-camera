@@ -12,7 +12,7 @@ public sealed class AndroidSource(AdbClient adb, ScrcpyLocation scrcpy, IVideoDe
 {
     public async Task RunAsync(Preferences p, FrameOutput output, CancellationToken ct)
     {
-        output.LiveCameraControls = true; // white balance and focus follow over the control socket (CameraControlChannel)
+        output.LiveCameraControls = true; // camera controls follow over the control socket once the server reports its capabilities
         string state;
         try
         {
@@ -55,18 +55,23 @@ public sealed class AndroidSource(AdbClient adb, ScrcpyLocation scrcpy, IVideoDe
             "shell", $"CLASSPATH={jar}", "app_process", "/", "com.genymobile.scrcpy.Server", ScrcpyLocation.Version,
             $"scid={id}", "tunnel_forward=true", "video_source=camera", CameraArg(p), $"camera_size={p.Size}",
             $"camera_fps={p.FPS}", $"video_bit_rate={p.Rate * 1_000_000}",
-            // control=true: white balance and focus changes go over the control socket (CameraControlChannel)
+            // control=true: camera control changes go over the control socket (CameraControlChannel)
             "audio=false", "control=true", "send_device_meta=false", "send_dummy_byte=true", "cleanup=false",
             .. CameraControlArgs(p),
         ];
         using var server = adb.StartAdb(serverArgs);
         var serverLog = new TailBuffer(4096);
+        var capabilities = new TaskCompletionSource<CameraCapabilities>(TaskCreationOptions.RunContinuationsAsynchronously);
         void OnLine(string? line)
         {
             if (string.IsNullOrWhiteSpace(line)) return;
             serverLog.AppendLine(line);
             log.LogInformation("scrcpy-server: {Line}", line.Trim());
-            if (CameraCapabilities.TryParse(line) is { } caps) output.ReportCapabilities(caps);
+            if (CameraCapabilities.TryParse(line) is { } caps)
+            {
+                capabilities.TrySetResult(caps);
+                output.ReportCapabilities(caps);
+            }
         }
         server.OutputDataReceived += (_, e) => OnLine(e.Data);
         server.ErrorDataReceived += (_, e) => OnLine(e.Data);
@@ -95,14 +100,24 @@ public sealed class AndroidSource(AdbClient adb, ScrcpyLocation scrcpy, IVideoDe
                 if (control is null) output.LiveCameraControls = false; // changes restart the stream instead
                 try
                 {
-                    if (control is not null)
+                    var decoding = decoder.DecodeAsync(new DecoderInput(DecoderInputKind.ScrcpyVideo, output.Counted(stream)),
+                        p, output.Size, output, CameraError.AndroidStream, ct);
+                    // A stock server keeps streaming even though it never announces the patched control protocol.
+                    if (control is not null && await Task.WhenAny(capabilities.Task, decoding).ConfigureAwait(false) == capabilities.Task)
                     {
-                        output.CameraControls = control.SendAsync;
-                        // A change made since the settings were read did not see the channel: send it now.
-                        await control.SendAsync(output.Settings).ConfigureAwait(false);
+                        var caps = await capabilities.Task.ConfigureAwait(false);
+                        Task SendCurrentAsync() => control.SendAsync(() => output.Settings, caps.SupportsExposureLock);
+                        output.CameraControls = _ => SendCurrentAsync();
+                        // An edit made before the channel was ready is sent now.
+                        try { await SendCurrentAsync().ConfigureAwait(false); }
+                        catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException)
+                        {
+                            output.CameraControls = null;
+                            output.LiveCameraControls = false;
+                            log.LogWarning(e, "Could not initialize live camera controls");
+                        }
                     }
-                    await decoder.DecodeAsync(new DecoderInput(DecoderInputKind.ScrcpyVideo, output.Counted(stream)),
-                        p, output.Size, output, CameraError.AndroidStream, ct).ConfigureAwait(false);
+                    await decoding.ConfigureAwait(false);
                 }
                 finally
                 {
@@ -118,13 +133,14 @@ public sealed class AndroidSource(AdbClient adb, ScrcpyLocation scrcpy, IVideoDe
     }
 
     /// <summary>
-    /// White balance and focus for our patched scrcpy server (third_party/scrcpy). Only non-default values are passed, so the
+    /// Camera controls for our patched scrcpy server (third_party/scrcpy). Only non-default values are passed, so the
     /// default settings send exactly the stock command line (the stock server only warns about unknown options).
     /// </summary>
     internal static IEnumerable<string> CameraControlArgs(Preferences p)
     {
         if (p.WhiteBalance != WhiteBalanceChoice.Auto) yield return "camera_awb=" + p.ServerWhiteBalance;
         if (p.Focus != FocusChoice.Continuous) yield return "camera_af=" + p.ServerFocus;
+        if (p.ExposureLocked) yield return "camera_ae=lock";
     }
 
     /// <summary>Selects a specific camera when one was chosen, otherwise the facing.</summary>

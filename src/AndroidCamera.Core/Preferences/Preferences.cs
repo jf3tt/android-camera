@@ -101,6 +101,8 @@ public sealed record Preferences
     public string Focus { get; init; } = FocusChoice.Continuous;
     /// <summary>Lens position for <see cref="FocusChoice.Manual"/>: 0 is infinity, 100 the closest distance.</summary>
     public int FocusPosition { get; init; } = 30;
+    /// <summary>Lock the phone camera's auto-exposure. Android only.</summary>
+    public bool ExposureLocked { get; init; }
 
     /// <summary>Retry after the stream is lost.</summary>
     public bool Reconnect { get; init; } = true;
@@ -133,15 +135,16 @@ public sealed record Preferences
     public Preferences WithPicture(Preferences source) =>
         this with { Zoom = source.Zoom, Mirror = source.Mirror, Light = source.Light, Contrast = source.Contrast, Color = source.Color };
 
-    /// <summary>These preferences with the phone camera's white balance and focus taken from <paramref name="source"/>.</summary>
+    /// <summary>These preferences with the phone camera controls taken from <paramref name="source"/>.</summary>
     public Preferences WithCameraControls(Preferences source) =>
         this with
         {
             WhiteBalance = source.WhiteBalance, WhiteBalanceKelvin = source.WhiteBalanceKelvin,
             Focus = source.Focus, FocusPosition = source.FocusPosition,
+            ExposureLocked = source.ExposureLocked,
         };
 
-    /// <summary>Copies picture adjustments, background blur, white balance and focus.</summary>
+    /// <summary>Copies picture adjustments, background blur and phone camera controls.</summary>
     public Preferences WithPanel(Preferences source) => WithPicture(source).WithCameraControls(source) with
     {
         ImageStabilization = source.ImageStabilization, BackgroundBlur = source.BackgroundBlur, BlurStrength = source.BlurStrength,
@@ -169,7 +172,7 @@ public sealed record Preferences
     /// <summary>Whether the two differ only in picture adjustments and settings that never affect the stream.</summary>
     public bool SameStreamExceptPicture(Preferences other) => StreamPart.WithPicture(other) == other.StreamPart;
 
-    /// <summary>Whether the two differ only in white balance and focus and settings that never affect the stream.</summary>
+    /// <summary>Whether the two differ only in phone camera controls and settings that never affect the stream.</summary>
     public bool SameStreamExceptCameraControls(Preferences other) => StreamPart.WithCameraControls(other) == other.StreamPart;
 
     /// <summary>Whether the two differ only in what the panel edits (see <see cref="WithPanel"/>) and settings that never affect the stream.</summary>

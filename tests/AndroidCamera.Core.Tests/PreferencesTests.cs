@@ -80,6 +80,32 @@ public class PreferencesTests : IDisposable
     public void DefaultsAreValid() => Assert.True(D.IsValid());
 
     [Fact]
+    public void ExposureLockDefaultsToAutoAndRoundTrips()
+    {
+        File.WriteAllText(Path.Combine(_dir, "settings.json"), "{\"Rate\":10}");
+        var store = Store("settings.json");
+        var legacy = store.Load();
+        Assert.False(legacy.ExposureLocked);
+        var locked = legacy with { ExposureLocked = true };
+        Assert.Equal(locked, legacy.WithCameraControls(locked));
+        Assert.Equal(legacy, locked.WithPanel(legacy));
+        Assert.True(locked.SameStreamExceptPanel(legacy));
+        store.Save(locked);
+        Assert.Equal(locked, store.Load());
+    }
+
+    [Theory]
+    [InlineData("ae=auto,lock", true)]
+    [InlineData("ae=auto", false)]
+    [InlineData("", false)]
+    public void ExposureLockRequiresAdvertisedSupport(string exposure, bool supported)
+    {
+        var caps = CameraCapabilities.TryParse($"acam-caps: awb=auto af=continuous {exposure}");
+        Assert.NotNull(caps);
+        Assert.Equal(supported, caps.SupportsExposureLock);
+    }
+
+    [Fact]
     public void BackgroundPreferencesMigrateAndRoundTrip()
     {
         File.WriteAllText(Path.Combine(_dir, "settings.json"), "{\"Rate\":10}");
