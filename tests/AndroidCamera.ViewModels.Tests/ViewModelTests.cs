@@ -592,9 +592,14 @@ public class CameraViewModelTests
         await using var h = new Harness();
         h.Phone.AdbOutput = "Pixel\r\nGoogle\r\nPixel 7\r\n14\r\n  status: 3\r\n  level: 10\r\n  scale: 100\r\n  temperature: 431\r\n";
         var vm = new CameraViewModel(h.Session);
+        var phoneShown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        h.Session.Updated += _ =>
+        {
+            if (vm.PhoneModel == "Pixel") phoneShown.TrySetResult();
+        };
         Assert.Equal("Not connected", vm.PhoneModel);
         h.Session.Begin();
-        await Harness.Eventually(() => vm.PhoneModel == "Pixel", "phone info");
+        await phoneShown.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal("Phone · Android 14", vm.PhoneSubtitle);
         Assert.Contains("Battery 10%", vm.PhoneDetails);
         Assert.Contains("43.1 °C", vm.PhoneDetails);

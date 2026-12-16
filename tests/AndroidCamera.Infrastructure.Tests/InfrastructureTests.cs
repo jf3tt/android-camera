@@ -24,7 +24,12 @@ public class ScrcpyRuntimeTests
         var ms = new MemoryStream();
         using (var z = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
             foreach (var (name, content) in files)
-                using (var w = new StreamWriter(z.CreateEntry(name).Open())) w.Write(content);
+            {
+                var entry = z.CreateEntry(name);
+                entry.LastWriteTime = new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero);
+                using var writer = new StreamWriter(entry.Open());
+                writer.Write(content);
+            }
         ms.Position = 0;
         return ms;
     };
