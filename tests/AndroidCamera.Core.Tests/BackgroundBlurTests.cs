@@ -10,8 +10,22 @@ public class BackgroundBlurTests
     {
         var size = new FrameSize(4, 1);
         byte[] frame = [0, 10, 20, 20, 30, 40, 80, 90, 100, 100, 110, 120];
-        var result = new BlurCompositor(size).Apply(frame, [255, 0, 128, 255], 50);
-        Assert.Equal(new byte[] { 0, 10, 20, 50, 60, 70, 65, 75, 85, 100, 110, 120 }, result);
+        var compositor = new BlurCompositor(size);
+        var pureBlur = compositor.Apply(frame, [0, 0, 0, 0], 50).ToArray();
+        var result = compositor.Apply(frame, [255, 0, 128, 255], 50);
+
+        // Foreground pixels (alpha = 255) are preserved verbatim.
+        Assert.Equal(frame[0..3], result[0..3]);
+        Assert.Equal(frame[9..12], result[9..12]);
+        // Pure background pixel (alpha = 0) equals the blurred background and shifts toward its neighbours.
+        Assert.Equal(pureBlur[3..6], result[3..6]);
+        Assert.InRange(result[3], (byte)25, (byte)60);
+        // Semi-transparent edge pixel (alpha = 128) blends foreground and blurred background.
+        for (int c = 6; c < 9; c++)
+        {
+            byte expected = (byte)((frame[c] * 128 + pureBlur[c] * 127 + 127) / 255);
+            Assert.Equal(expected, result[c]);
+        }
     }
 
     [Fact]
@@ -50,7 +64,7 @@ public class BackgroundBlurTests
         }
         finally { release.Set(); }
         var limit = DateTime.UtcNow.AddSeconds(5);
-        while (blur.Process(frame, on)[0] != 50)
+        while (blur.Process(frame, on)[0] == 0)
         {
             Assert.True(DateTime.UtcNow < limit, "Expected a fresh background mask");
             await Task.Delay(5);
@@ -211,6 +225,146 @@ public class BackgroundBlurTests
         Assert.Equal(1, Volatile.Read(ref disposeCount));
         Assert.Equal(frame, blur.Process(frame, on).ToArray());
         Assert.Equal(1, Volatile.Read(ref predictCount));
+    }
+
+    [Fact]
+    public void ConstantColorImageIsPreservedExactlyAcrossStrengthsAndSizes()
+    {
+        foreach (var size in new[] { new FrameSize(127, 71), new FrameSize(1280, 720), new FrameSize(1920, 1080) })
+        {
+            var frame = new byte[size.FrameBytes];
+            for (int i = 0; i < frame.Length; i += 3)
+            {
+                frame[i] = 0;
+                frame[i + 1] = 137;
+                frame[i + 2] = 255;
+            }
+            var mask = new byte[size.Width * size.Height];
+            var compositor = new BlurCompositor(size);
+            foreach (int strength in new[] { 1, 25, 50, 75, 100 })
+            {
+                var output = compositor.Apply(frame, mask, strength);
+                Assert.True(output.AsSpan().SequenceEqual(frame), $"Color drift at {size} strength {strength}");
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(1280, 720, 50)]
+    [InlineData(1920, 1080, 50)]
+    [InlineData(1920, 1080, 100)]
+    public void BlurredEdgeIsSmoothWithoutBlockyGridDiscontinuities(int width, int height, int strength)
+    {
+        var size = new FrameSize(width, height);
+        var frame = new byte[size.FrameBytes];
+        // Diagonal high-contrast edge (worst case for blocky downscale + bilinear stair-stepping).
+        for (int y = 0; y < height; y++)
+        {
+            int split = width / 2 + (y - height / 2) / 3;
+            for (int x = 0; x < width; x++)
+            {
+                byte v = x >= split ? (byte)240 : (byte)20;
+                int idx = (y * width + x) * 3;
+                frame[idx] = v;
+                frame[idx + 1] = v;
+                frame[idx + 2] = v;
+            }
+        }
+
+        var mask = new byte[width * height];
+        var output = new BlurCompositor(size).Apply(frame, mask, strength);
+
+        // Along the middle row, a smooth Gaussian blur transitions monotonically with low second-difference (no Mach-band creases).
+        int midRow = (height / 2) * width * 3;
+        int maxSecondDiff = 0;
+        for (int x = 1; x < width - 1; x++)
+        {
+            int prev = output[midRow + (x - 1) * 3];
+            int curr = output[midRow + x * 3];
+            int next = output[midRow + (x + 1) * 3];
+            Assert.True(curr >= prev - 1, $"Expected monotone edge transition at x={x}: {prev} -> {curr}");
+            int secondDiff = Math.Abs(next - 2 * curr + prev);
+            if (secondDiff > maxSecondDiff) maxSecondDiff = secondDiff;
+        }
+        Assert.True(maxSecondDiff <= 2, $"Expected smooth curvature (max 2nd diff <= 2), got {maxSecondDiff}");
+    }
+
+    [Theory]
+    [InlineData(1280, 720)]
+    [InlineData(1920, 1080)]
+    public void HigherStrengthProducesStrongerBlurMonotonically(int width, int height)
+    {
+        var size = new FrameSize(width, height);
+        var frame = new byte[size.FrameBytes];
+        for (int y = 0; y < height; y++)
+            for (int x = width / 2; x < width; x++)
+            {
+                int idx = (y * width + x) * 3;
+                frame[idx] = 240;
+                frame[idx + 1] = 240;
+                frame[idx + 2] = 240;
+            }
+
+        var mask = new byte[width * height];
+        var compositor = new BlurCompositor(size);
+        int midRow = (height / 2) * width * 3;
+        double prevMaxSlope = double.MaxValue;
+
+        foreach (int strength in new[] { 1, 25, 50, 75, 100 })
+        {
+            var output = compositor.Apply(frame, mask, strength);
+            int maxSlope = 0;
+            for (int x = 1; x < width; x++)
+                maxSlope = Math.Max(maxSlope, Math.Abs(output[midRow + x * 3] - output[midRow + (x - 1) * 3]));
+            Assert.True(maxSlope <= prevMaxSlope, $"Expected max edge slope to decrease at strength {strength}: {maxSlope} > {prevMaxSlope}");
+            prevMaxSlope = maxSlope;
+        }
+        Assert.True(prevMaxSlope < 6, $"Expected heavy blur at strength 100, got max slope {prevMaxSlope}");
+    }
+
+    [Fact]
+    public void SmoothMaskPreservesConstantMasksAndSoftensSinglePixelSpikes()
+    {
+        const int w = 16, h = 16;
+        var scratch = new byte[w * h];
+
+        var allZero = new byte[w * h];
+        BackgroundBlur.SmoothMask(allZero, scratch, w, h);
+        Assert.All(allZero, v => Assert.Equal((byte)0, v));
+
+        var allMax = new byte[w * h];
+        Array.Fill(allMax, (byte)255);
+        BackgroundBlur.SmoothMask(allMax, scratch, w, h);
+        Assert.All(allMax, v => Assert.Equal((byte)255, v));
+
+        var spike = new byte[w * h];
+        spike[8 * w + 8] = 255;
+        BackgroundBlur.SmoothMask(spike, scratch, w, h);
+        Assert.InRange(spike[8 * w + 8], (byte)55, (byte)75); // 255 / 4 = 64
+        Assert.True(spike[8 * w + 7] > 0 && spike[7 * w + 8] > 0);
+    }
+
+    [Fact]
+    public void PackRgbAveragesSubpixelsOnHighResolutionFrames()
+    {
+        var size = new FrameSize(1920, 1080);
+        var frame = new byte[size.FrameBytes];
+        // Alternating black/white checkerboard: point sampling hits either 0 or 1, whereas 2x2 area sampling smooths it.
+        for (int y = 0; y < size.Height; y++)
+            for (int x = 0; x < size.Width; x++)
+            {
+                byte v = ((x / 4 + y / 4) & 1) == 0 ? (byte)0 : (byte)255;
+                int idx = (y * size.Width + x) * 3;
+                frame[idx] = v;
+                frame[idx + 1] = v;
+                frame[idx + 2] = v;
+            }
+
+        const int plane = BackgroundBlur.MaskWidth * BackgroundBlur.MaskHeight;
+        var rgb = new float[3 * plane];
+        BackgroundBlur.PackRgb(frame, size, rgb);
+        Assert.All(rgb, v => Assert.InRange(v, 0f, 1f));
+        Assert.Contains(rgb.AsSpan(0, plane).ToArray(), v => v > 0.1f && v < 0.9f);
     }
 
     private sealed class DelegateSegmenter(Action<float[], float[]> predict, Action? onDispose = null) : IPersonSegmenter
