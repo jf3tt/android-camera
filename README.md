@@ -103,7 +103,7 @@ Install the Visual Studio 2022 or 2026 C++ x64 build tools and Windows SDK 10.0.
 | File             | Where it comes from                                     |
 |------------------|---------------------------------------------------------|
 | `scrcpy.zip`     | the official `scrcpy-win64-v5.0.1.zip`; not committed, downloaded and checksum-verified by `scripts/fetch-scrcpy.ps1` |
-| `scrcpy-server`  | committed in `third_party/scrcpy/`: the scrcpy v5.0.1 server with `third_party/scrcpy/camera-controls.patch` (white balance and focus options, and a control message that changes them while the camera streams), replacing the server of `scrcpy.zip`; `bash third_party/scrcpy/build-server.sh` rebuilds it byte for byte (JDK 17+, Android SDK build-tools 36.0.0 and platform 36) |
+| `scrcpy-server`  | committed in `third_party/scrcpy/`: the scrcpy v5.0.1 server with `third_party/scrcpy/camera-controls.patch` (white balance, focus and exposure controls that work while the camera streams), replacing the server of `scrcpy.zip`; `bash third_party/scrcpy/build-server.sh` rebuilds it byte for byte (JDK 17+, Android SDK build-tools 36.0.0 and platform 36) |
 | `AndroidUSB.dll` | committed in `third_party/softcam/`: [softcam](https://github.com/tshino/softcam) at `fa38d892bd931b761588f9b7641ba49f006953f0` with `third_party/softcam/softcam.patch`, target `softcam`, Release x64 (licence in `third_party/softcam/LICENSE.txt`) |
 
 ```
@@ -242,7 +242,7 @@ Without the variable the app behaves as usual.
   - *Source*: the device (Android over USB, iPhone over USB or Wi-Fi), the iPhone stream address,
     and the Android phone camera.
   - *Video quality*: resolution, frame rate and bitrate (Android).
-  - *Phone camera* (Android): white balance and focus.
+  - *Phone camera* (Android): white balance, focus and exposure.
   - *Picture*: digital zoom, mirror, brightness, contrast and saturation. **Image stabilization**
     reduces brief camera shake from desk bumps or tripod movement in the preview and virtual camera.
     It uses a small crop, works alongside auto framing, and can be toggled while streaming.
